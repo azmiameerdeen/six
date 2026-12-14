@@ -3,6 +3,7 @@ const {execFile}=require('node:child_process');
 const {checkForUpdate}=require('./electron-update');
 const {stageUpdate,pruneOldVersions,readBad}=require('./self-update');
 const {measureMemory,describeMemory,availableMB}=require('./memory');
+const {watchMedia,codecProbe}=require('./media-log');
 const os=require('node:os');
 const {notificationsAllowed,audioMuted,browserUserAgent,popupAllowed,authUserAgent,isGoogleAuth,sanitizeAuthHeaders,clientHintsFromBrands,addClientHints}=require('./notification-policy');
 const {teamsMediaAllowed,protectedMediaAllowed,clipboardWriteAllowed,persistentStorageAllowed}=require('./media-policy');
@@ -50,7 +51,7 @@ function setSleeping(id,sleeping){
   if(sleeping&&(id===active||alwaysAwake.has(id)||settings[id]||(id==='teams'&&(!e.callMonitorReady||e.callActive||e.sharePickerOpen))||wc.isCurrentlyAudible()||recentlyAudible(e,Date.now())||wc.isLoading()||[...popups.values()].includes(id)))return;
   if(!!e.sleeping===sleeping)return;
   if(!wc.debugger.isAttached()){wc.debugger.attach('1.3');e.lifecycleDebugger=true}
-  if(!e.lifecycleDebugger)return; // Leave a user-opened developer session alone.
+  else if(!e.mediaDebugger)return; // Leave a user-opened developer session alone.
   await wc.debugger.sendCommand('Page.setWebLifecycleState',{state:sleeping?'frozen':'active'});
   e.sleeping=sleeping;e.sleptAt=sleeping?Date.now():0;
   diag(id+(sleeping?' paused after being idle':' resumed'));
@@ -301,7 +302,11 @@ function make(s){
   setTimeout(()=>{if(quitting||views.has(s.id))return;if(wasActive&&active===null)select(s.id);else{make(s);state()}},2000*recent.length).unref();
  });
  view.setVisible(false);
- const e={view,lastActive:Date.now(),attached:false,visible:false,sleeping:false,callActive:false,callMonitorReady:false};views.set(s.id,e);mountServiceView(win,e);(s.id==='ytmusic'?widevineReady:Promise.resolve()).then(()=>{if(!wc.isDestroyed())return wc.loadURL(s.url)}).catch(()=>{});return e;
+ const e={view,lastActive:Date.now(),attached:false,visible:false,sleeping:false,callActive:false,callMonitorReady:false};views.set(s.id,e);
+ if(s.id==='ytmusic'&&settings._ytmusicMediaLog!==false){ // Chromium's own account of media failures, read from outside the page
+  try{let n=0;wc.debugger.attach('1.3');e.mediaDebugger=true;watchMedia(wc.debugger,t=>{if(n++<80)diag(t)})}catch(err){diag('media log unavailable: '+err.message)}
+ }
+mountServiceView(win,e);(s.id==='ytmusic'?widevineReady:Promise.resolve()).then(()=>{if(!wc.isDestroyed())return wc.loadURL(s.url)}).catch(()=>{});return e;
 }
 function hideActive(){const e=views.get(active);if(e){e.lastActive=Date.now();hideServiceView(e);syncRenderingPriority()}}
 function select(id){const s=services.find(s=>s.id===id);if(!s)return;if(active===id&&views.get(id)?.visible){const e=views.get(id);e.lastActive=Date.now();setSleeping(id,false).then(focusService);return}hideActive();active=id;const e=views.get(id)||make(s);e.lastActive=Date.now();showServiceView(win,e);syncRenderingPriority();setSleeping(id,false).then(()=>{if(active===id&&!e.view.webContents.isDestroyed())e.view.webContents.focus()});state()}
@@ -312,6 +317,7 @@ app.whenReady().then(()=>{
  win=new BrowserWindow({width:1280,height:840,minWidth:850,minHeight:580,title:'Six',show:!process.argv.includes('--start-hidden'),frame:false,backgroundColor:'#11171b',icon:path.join(__dirname,'icon.png'),webPreferences:{preload:path.join(__dirname,'preload.js'),nodeIntegration:false,contextIsolation:true,sandbox:true}});
  win.setMenuBarVisibility(false);win.loadFile('index.html');win.on('resize',layout);win.on('focus',focusService);for(const event of ['show','hide','minimize','restore'])win.on(event,syncRenderingPriority);win.on('show',state);win.webContents.on('did-finish-load',state);
  // The browser brands this Chromium reports (the same for every page), used to send Chrome-style client hints.
+ win.webContents.once('did-finish-load',()=>{win.webContents.executeJavaScript(codecProbe).then(j=>diag('formats this build can play: '+JSON.parse(j).join(' '))).catch(()=>{})});
  win.webContents.once('did-finish-load',()=>{win.webContents.executeJavaScript('JSON.stringify((navigator.userAgentData&&navigator.userAgentData.brands)||[])').then(j=>{clientHints=clientHintsFromBrands(JSON.parse(j));diag('client hints '+(clientHints?'ready: '+clientHints['sec-ch-ua']:'unavailable'))}).catch(()=>{})});
  win.webContents.once('did-finish-load',()=>{
   select(startupServices[0].id);
