@@ -23,18 +23,3 @@ test('Google auth requests use dedicated clean browser user agent without sec-ch
  assert.equal('sec-ch-ua-platform' in sanitized,false);
  assert.equal(sanitized['Accept'],'*/*');
 });
-test('Chrome-style client hint headers are built from the browser brands and added only when missing, on HTTPS',()=>{
- const {clientHintsFromBrands,addClientHints}=require('./notification-policy');
- const hints=clientHintsFromBrands([{brand:'Not?A_Brand',version:'24'},{brand:'Chromium',version:'152'}]);
- assert.deepEqual(hints,{'sec-ch-ua':'"Not?A_Brand";v="24", "Chromium";v="152"','sec-ch-ua-mobile':'?0','sec-ch-ua-platform':'"Linux"'});
- assert.equal(clientHintsFromBrands([]),null);assert.equal(clientHintsFromBrands(undefined),null);
- assert.equal(clientHintsFromBrands([{brand:'Bad"; x="y',version:'1'}]),null);assert.equal(clientHintsFromBrands([{brand:'Chromium',version:'1;2'}]),null);
- const base={'User-Agent':'x'};
- assert.deepEqual(addClientHints('https://music.youtube.com/',base,hints),{...base,...hints});
- assert.equal(addClientHints('http://music.youtube.com/',base,hints),base);          // not on plain HTTP
- assert.equal(addClientHints('https://a.example/',base,null),base);
- const have={'Sec-CH-UA':'"Chromium";v="1"'};assert.equal(addClientHints('https://a.example/',have,hints),have);   // never overrides what is sent
- // Google sign-in still strips them afterwards
- const {sanitizeAuthHeaders}=require('./notification-policy');
- assert.equal(Object.keys(sanitizeAuthHeaders('https://accounts.google.com/x',addClientHints('https://accounts.google.com/x',base,hints))).some(k=>/^sec-ch-ua/i.test(k)),false);
-});

@@ -1,6 +1,6 @@
 # Six
 
-Your messaging services in one quiet home. Six is a small Linux desktop app that puts Discord, WhatsApp, Threads, Instagram, Teams, Telegram, YouTube Music and Duck.ai side by side as compact tabs, and keeps them light on memory and CPU.
+Your messaging services in one quiet home. Six is a small Linux desktop app that puts Discord, WhatsApp, Threads, Instagram, Teams, Telegram and Duck.ai side by side as compact tabs, and keeps them light on memory and CPU.
 
 ![Six home screen](docs/screenshot.png)
 
@@ -16,7 +16,6 @@ Your messaging services in one quiet home. Six is a small Linux desktop app that
 | Threads | threads.com | |
 | Instagram | instagram.com | |
 | Discord | discord.com | |
-| YouTube Music | music.youtube.com | Opens in your browser by default (see below) |
 | Duck.ai | duck.ai | DuckDuckGo's AI chat |
 
 Each service has its own saved login, kept separate from the others.
@@ -46,7 +45,6 @@ The memory figure on the home screen is Six's real footprint: it uses the kernel
 ## Ads, scrollbars and menus
 
 - **Ad and tracker blocking.** Requests to known ad and tracking servers are blocked using [Peter Lowe's list](https://pgl.yoyo.org/adservers/) (bundled in `adblock-hosts.txt`, about 3,500 hosts). Pages you open are never blocked, only what they load. Switch it off from the tray menu. (YouTube Music is exempt unless its own ad switch is on.) The hosts blocked for each service are written to `~/.config/Six/adblock-blocked.txt`; if a page breaks, find its host there and remove it from `adblock-hosts.txt`.
-- **YouTube Music and ads.** By default the YouTube Music tab opens music.youtube.com in your normal browser, where your own ad blocker (if you use one) applies. Inside Six, YouTube's player ends playback with "Something went wrong" about 30 seconds into a song, whatever Six does: with ad removal on or off, graphics decoding on or off, Six's scripts out of the page, a fresh profile, and Electron 44 or 45 all gave the same result, while the same account plays fine in a normal browser. Six never changes anything on YouTube's pages while the tray switches **YouTube Music: open in my browser** and **leave the page untouched** are on (both are by default). If you turn the first off, YouTube Music opens inside Six again; turning off the second then allows the two ad options (**mute and fast-forward ads**, and **remove ads, which can break playback**). Each switch closes the YouTube Music tab inside Six. Ads that a site serves from its own servers, such as sponsored posts in Threads, are never removed.
 - **Hidden scrollbars.** Scrollbars are hidden everywhere; scrolling with the wheel, touchpad and keyboard still works.
 - **Right-click menu.** Spelling suggestions, open or copy a link, copy an image, and undo, redo, cut, copy, paste, paste as plain text and select all.
 
@@ -58,11 +56,11 @@ Screen sharing opens a chooser for the screen or window, with an **Include syste
 
 To avoid dropping a call, Six watches only whether a call is active (a yes or no from WebRTC and live media tracks, including muted ones). It does not read, record or send call contents. Teams stays awake during calls and sharing, and for 5 idle minutes after they end.
 
-## YouTube Music and sign-in
+## Sign-in, protected media and the diagnostics log
 
-Six runs on [castlabs' Electron build](https://github.com/castlabs/electron-releases) (the `+wvcus` releases), which includes Widevine, so sites that need protected playback work inside Six. Widevine is only granted to YouTube's HTTPS pages for the YouTube Music tab, and it downloads the first time Six starts.
+Six runs on [castlabs' Electron build](https://github.com/castlabs/electron-releases) (the `+wvcus` releases), which includes Widevine. No service in Six needs protected playback today, but the build is kept so one that does can work.
 
-If music stops by itself inside Six, Six keeps a small local log in `~/.config/Six/diagnostics.log`: when a service was paused or closed for being idle, refused permissions, YouTube Music's player errors with Chromium's own account of them, and a memory breakdown every 10 minutes. A service that played sound in the last 3 minutes is never paused for being idle, so the silent gap between songs cannot freeze it. The log stays on your laptop and is trimmed at 200 KB.
+If something misbehaves, Six keeps a small local log in `~/.config/Six/diagnostics.log`: when a service was paused or closed for being idle, refused permissions, and a memory breakdown every 10 minutes. A service that played sound in the last 3 minutes is never paused for being idle, so the silent gap between songs cannot freeze it. The log stays on your laptop and is trimmed at 200 KB.
 
 Google rejects sign-in from many embedded apps. On `accounts.google.com` and `accounts.youtube.com` Six presents a plain browser identity so the sign-in goes through.
 
@@ -108,7 +106,7 @@ To turn the check off, add `"_electronUpdateCheck":false` to `~/.config/Six/sett
 - Each service has its own stored session. Six never handles your passwords itself.
 - Camera and microphone requests ask for approval (except on Teams addresses, above). Pages may write to the clipboard, so Copy buttons work, but they cannot read it. WhatsApp may ask to keep its offline data from being cleaned up. Other permissions are denied, and the first refusal for each service and site is noted in `~/.config/Six/diagnostics.log`.
 - Sign-in popups from trusted domains open inside Six, in a sandbox that shares the service's session. Other links open in your system browser.
-- Teams and YouTube Music add small page scripts for call status and ad removal, and every service gets one for notifications. They do nothing else.
+- Teams adds a small page script for call status, and every service gets one for notifications. They do nothing else.
 
 ## What is where
 
@@ -119,8 +117,7 @@ To turn the check off, add `"_electronUpdateCheck":false` to `~/.config/Six/sett
 | `adblock.js`, `adblock-hosts.txt` | Ad and tracker blocking |
 | `notification-policy.js` | Notification, audio and popup rules, Google sign-in identity |
 | `notification-preload.js`, `notification-sw-preload.js` | Auto-hide for notifications that stay on screen |
-| `teams-call-preload.js`, `screen-sharing.js`, `media-policy.js` | Teams calls and screen sharing, Widevine for YouTube |
-| `ytmusic-preload.js` | YouTube Music ad removal |
+| `teams-call-preload.js`, `screen-sharing.js`, `media-policy.js` | Teams calls and screen sharing, and which pages may use the clipboard and persistent storage |
 | `electron-update.js`, `self-update.js`, `six-launcher.sh` | Finds newer Electron builds, stages them silently, switches at start-up and rolls back on a crash |
 | `install-user.sh`, `setup-apparmor.sh` | User install and its one-time AppArmor rule |
 | `update-electron.sh`, `install-update.sh` | The `/opt` install: one-click Electron update, and the copy-into-`/opt` installer |

@@ -5,14 +5,6 @@ test('Teams device permissions granted only on official HTTPS Teams origins',()=
  assert.equal(teamsMediaAllowed('discord','media','https://teams.microsoft.com'),false);
  assert.equal(teamsMediaAllowed('teams','display-capture','https://teams.microsoft.com'),true);
 });
-test('Widevine is allowed only for YouTube Music on YouTube over HTTPS',()=>{
- const {protectedMediaAllowed}=require('./media-policy');
- assert.equal(protectedMediaAllowed('ytmusic','mediaKeySystem','https://music.youtube.com/'),true);
- assert.equal(protectedMediaAllowed('ytmusic','mediaKeySystem','http://music.youtube.com/'),false);
- assert.equal(protectedMediaAllowed('ytmusic','mediaKeySystem','https://music.youtube.com.evil.test/'),false);
- assert.equal(protectedMediaAllowed('discord','mediaKeySystem','https://music.youtube.com/'),false);
- assert.equal(protectedMediaAllowed('ytmusic','media','https://music.youtube.com/'),false);
-});
 test('copy buttons may write to the clipboard on HTTPS pages; reading it and other permissions stay denied',()=>{
  const {clipboardWriteAllowed}=require('./media-policy');
  assert.equal(clipboardWriteAllowed('clipboard-sanitized-write','https://teams.microsoft.com/v2/'),true);
