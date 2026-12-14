@@ -4,7 +4,7 @@ const {checkForUpdate}=require('./electron-update');
 const {stageUpdate,pruneOldVersions,readBad}=require('./self-update');
 const {measureMemory,describeMemory,availableMB}=require('./memory');
 const os=require('node:os');
-const {notificationsAllowed,audioMuted,browserUserAgent,popupAllowed,authUserAgent,isGoogleAuth,sanitizeAuthHeaders}=require('./notification-policy');
+const {notificationsAllowed,audioMuted,browserUserAgent,popupAllowed,authUserAgent,isGoogleAuth,sanitizeAuthHeaders,clientHintsFromBrands,addClientHints}=require('./notification-policy');
 const {teamsMediaAllowed,protectedMediaAllowed,clipboardWriteAllowed,persistentStorageAllowed}=require('./media-policy');
 const {jumpTelegramLatest}=require('./telegram-latest');
 const {makeScreenShareHandler,sourceLabel}=require('./screen-sharing');
@@ -78,7 +78,7 @@ function noteDenied(id,permission,url){
  if(deniedSeen.has(key))return;deniedSeen.add(key);
  diag('denied permission '+permission+' for '+id+' ('+host+')');
 }
-let blockedLogged=0,ytHeadersLogged=false,ytFailuresLogged=0;
+let blockedLogged=0,ytHeadersLogged=false,ytXhrHeadersLogged=false,ytFailuresLogged=0,clientHints=null;
 // YouTube Music requests that failed, to see what the "Something went wrong" screen is reacting to.
 function noteYtFailure(what,url){
  if(ytFailuresLogged>=100)return;
@@ -254,11 +254,14 @@ function make(s){
  }));
  ses.setUserAgent(browserUserAgent(ses.getUserAgent()));
  ses.webRequest.onBeforeSendHeaders((details,callback)=>{
-  if(s.id==='ytmusic'&&!ytHeadersLogged&&details.resourceType==='mainFrame'){
-   ytHeadersLogged=true;const h=details.requestHeaders;
-   diag('what YouTube Music is sent: user-agent='+(h['User-Agent']||h['user-agent']||'none')+' | sec-ch-ua='+(h['sec-ch-ua']||h['Sec-CH-UA']||'none'));
+  let headers=details.requestHeaders;
+  if(s.id==='ytmusic'){
+   // Header names only (never values) for the first page load and the first background request.
+   const first=details.resourceType==='mainFrame'?!ytHeadersLogged:(details.resourceType==='xhr'&&!ytXhrHeadersLogged);
+   if(first){if(details.resourceType==='mainFrame')ytHeadersLogged=true;else ytXhrHeadersLogged=true;diag('YouTube Music '+details.resourceType+' request sends headers: '+Object.keys(headers).join(', '))}
+   headers=addClientHints(details.url,headers,clientHints);
   }
-  callback({requestHeaders:sanitizeAuthHeaders(details.url,details.requestHeaders)});
+  callback({requestHeaders:sanitizeAuthHeaders(details.url,headers)});
  });
  if(s.id==='ytmusic'){
   const watched={urls:['*://*.googlevideo.com/*','*://music.youtube.com/youtubei/*']};
@@ -305,6 +308,8 @@ app.whenReady().then(()=>{
  if(!settings._teamsMediaDefaultsV1){settings._muted??={};settings._muted.teams=false;settings._teamsMediaDefaultsV1=true;save()}
  win=new BrowserWindow({width:1280,height:840,minWidth:850,minHeight:580,title:'Six',show:!process.argv.includes('--start-hidden'),frame:false,backgroundColor:'#11171b',icon:path.join(__dirname,'icon.png'),webPreferences:{preload:path.join(__dirname,'preload.js'),nodeIntegration:false,contextIsolation:true,sandbox:true}});
  win.setMenuBarVisibility(false);win.loadFile('index.html');win.on('resize',layout);win.on('focus',focusService);for(const event of ['show','hide','minimize','restore'])win.on(event,syncRenderingPriority);win.on('show',state);win.webContents.on('did-finish-load',state);
+ // The browser brands this Chromium reports (the same for every page), used to send Chrome-style client hints.
+ win.webContents.once('did-finish-load',()=>{win.webContents.executeJavaScript('JSON.stringify((navigator.userAgentData&&navigator.userAgentData.brands)||[])').then(j=>{clientHints=clientHintsFromBrands(JSON.parse(j));diag('client hints '+(clientHints?'ready: '+clientHints['sec-ch-ua']:'unavailable'))}).catch(()=>{})});
  win.webContents.once('did-finish-load',()=>{
   select(startupServices[0].id);
   setTimeout(checkElectronUpdate,60000).unref(); // once Six has settled
