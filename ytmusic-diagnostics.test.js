@@ -101,3 +101,8 @@ test('the player\'s own reason and error events are logged, and whether Widevine
   assert.ok(p.lines.some(l=>l.what==='widevine unavailable'&&/not supported/.test(l.error)));
  }finally{mock.timers.reset();cleanup()}
 });
+test('the untouched mode is asked for by its own argument and is the only one that leaves the page alone',()=>{
+ const {ytCleanRequested}=require('./ytmusic-preload');
+ assert.equal(ytCleanRequested(['electron','app','--six-yt-clean=1']),true);
+ assert.equal(ytCleanRequested(['electron','app','--six-yt-ads=1']),false);assert.equal(ytCleanRequested(undefined),false);
+});

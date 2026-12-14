@@ -91,8 +91,11 @@ function noteBlocked(id,url){let host;try{const u=new URL(url);host=u.hostname;i
 // after about 30 seconds of playback. Blocking ad hosts and the page script both stay out of its way when off.
 const ytmusicAdsOn=()=>settings._ytmusicAds===true;
 const ytmusicSkipOn=()=>settings._ytmusicAdSkip!==false; // on unless turned off: mutes and fast-forwards ads, blocks nothing
-const ytmusicArgs=()=>ytmusicAdsOn()?['--six-yt-ads=1']:ytmusicSkipOn()?['--six-yt-skip=1']:[];
-const adblockEnabled=id=>settings._adblock!==false&&(id!=='ytmusic'||ytmusicAdsOn());
+// "Leave the page untouched" (default): no script of Six's runs in YouTube Music's page, no styles are injected and
+// the ad options are off. Page scripts can be detected by YouTube's integrity checks, which cut playback after ~30 s.
+const ytmusicClean=()=>settings._ytmusicClean!==false;
+const ytmusicArgs=()=>ytmusicClean()?['--six-yt-clean=1']:ytmusicAdsOn()?['--six-yt-ads=1']:ytmusicSkipOn()?['--six-yt-skip=1']:[];
+const adblockEnabled=id=>settings._adblock!==false&&(id!=='ytmusic'||(ytmusicAdsOn()&&!ytmusicClean()));
 function preloadFor(id){if(id==='teams')return path.join(__dirname,'teams-call-preload.js');if(id==='ytmusic')return path.join(__dirname,'ytmusic-preload.js')}
 function external(url){if(safeURL(url))shell.openExternal(url)}
 function focusService(){const e=views.get(active);if(e&&!e.view.webContents.isDestroyed())e.view.webContents.focus()}
@@ -185,15 +188,16 @@ function refreshControls(){
  {label:'Pause all notifications',type:'checkbox',checked:!!settings._quiet,click:()=>{settings._quiet=!settings._quiet;save();refreshControls();state()}},
  {label:'Mute all audio',type:'checkbox',checked:!!settings._muteAll,click:()=>{settings._muteAll=!settings._muteAll;save();refreshControls();state()}},
  {label:'Block ads and trackers',type:'checkbox',checked:settings._adblock!==false,click:()=>{settings._adblock=settings._adblock===false;save();for(const s of services)if(views.has(s.id)||sessions.has(session.fromPartition('persist:six-'+s.id)))applyAdblock(session.fromPartition('persist:six-'+s.id),adblockEnabled(s.id),url=>noteBlocked(s.id,url));refreshControls()}},
- {label:'YouTube Music: mute and fast-forward ads',type:'checkbox',checked:ytmusicSkipOn(),click:()=>{settings._ytmusicAdSkip=!ytmusicSkipOn();save();diag('YouTube Music ad skipping '+(ytmusicSkipOn()?'turned on':'turned off'));if(views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
- {label:'YouTube Music: remove ads (can break playback)',type:'checkbox',checked:ytmusicAdsOn(),click:()=>{settings._ytmusicAds=!ytmusicAdsOn();save();diag('YouTube Music ad removal '+(ytmusicAdsOn()?'turned on':'turned off'));if(sessions.has(session.fromPartition('persist:six-ytmusic')))applyAdblock(session.fromPartition('persist:six-ytmusic'),adblockEnabled('ytmusic'),url=>noteBlocked('ytmusic',url));if(views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
+ {label:'YouTube Music: leave the page untouched',type:'checkbox',checked:ytmusicClean(),click:()=>{settings._ytmusicClean=!ytmusicClean();save();diag('YouTube Music page '+(ytmusicClean()?'left untouched':'scripts allowed'));if(sessions.has(session.fromPartition('persist:six-ytmusic')))applyAdblock(session.fromPartition('persist:six-ytmusic'),adblockEnabled('ytmusic'),url=>noteBlocked('ytmusic',url));if(views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
+ {label:'YouTube Music: mute and fast-forward ads',enabled:!ytmusicClean(),type:'checkbox',checked:ytmusicSkipOn(),click:()=>{settings._ytmusicAdSkip=!ytmusicSkipOn();save();diag('YouTube Music ad skipping '+(ytmusicSkipOn()?'turned on':'turned off'));if(views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
+ {label:'YouTube Music: remove ads (can break playback)',enabled:!ytmusicClean(),type:'checkbox',checked:ytmusicAdsOn(),click:()=>{settings._ytmusicAds=!ytmusicAdsOn();save();diag('YouTube Music ad removal '+(ytmusicAdsOn()?'turned on':'turned off'));if(sessions.has(session.fromPartition('persist:six-ytmusic')))applyAdblock(session.fromPartition('persist:six-ytmusic'),adblockEnabled('ytmusic'),url=>noteBlocked('ytmusic',url));if(views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
  ...electronMenuItems(),
  {type:'separator'},{label:'Quit Six',click:()=>{quitting=true;app.quit()}}]));
 }
 function configureContents(wc,s,ses){
  // Website content must never act as window chrome.
  // Insert as soon as the new page commits so the scrollbar never flashes during load; dom-ready is a fallback.
- const addStyle=()=>{wc.insertCSS(contentStyle,{cssOrigin:'user'}).catch(()=>{});if(isGoogleAuth(wc.getURL()))wc.insertCSS(authStyle,{cssOrigin:'user'}).catch(()=>{})};
+ const addStyle=()=>{if(s.id==='ytmusic'&&ytmusicClean())return;wc.insertCSS(contentStyle,{cssOrigin:'user'}).catch(()=>{});if(isGoogleAuth(wc.getURL()))wc.insertCSS(authStyle,{cssOrigin:'user'}).catch(()=>{})};
  wc.on('did-navigate',addStyle);wc.on('dom-ready',addStyle);
  wc.on('context-menu',(_event,params)=>{
   const run={replace:i=>wc.replaceMisspelling(i.word),openLink:()=>external(params.linkURL),copyLink:()=>clipboard.writeText(params.linkURL),copyImage:()=>wc.copyImageAt(params.x,params.y),copyImageURL:()=>clipboard.writeText(params.srcURL),undo:()=>wc.undo(),redo:()=>wc.redo(),cut:()=>wc.cut(),copy:()=>wc.copy(),paste:()=>wc.paste(),pastePlain:()=>wc.pasteAndMatchStyle(),selectAll:()=>wc.selectAll()};
@@ -221,7 +225,7 @@ function configureContents(wc,s,ses){
 }
 function make(s){
  const ses=session.fromPartition('persist:six-'+s.id);
- if(!sessions.has(ses)){
+ if(!sessions.has(ses)&&!(s.id==='ytmusic'&&ytmusicClean())){
   // Make persistent ("stay until clicked") notifications auto-hide; once per session, never fatal.
   try{
    ses.registerPreloadScript({type:'frame',filePath:path.join(__dirname,'notification-preload.js')});
