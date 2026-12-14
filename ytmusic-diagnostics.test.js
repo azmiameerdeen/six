@@ -3,12 +3,12 @@ const Module=require('node:module'),load=Module._load;
 Module._load=function(req,...a){return req==='electron'?{contextBridge:{executeInMainWorld(){throw new Error('must not run outside YouTube')}},ipcRenderer:{}}:load.call(this,req,...a)};
 const {ytDiagnostics}=require('./ytmusic-preload');Module._load=load;
 class FakeMedia{constructor(o={}){Object.assign(this,{currentTime:61.4,duration:200,ended:false,readyState:4,muted:false},o)}}
-function page({prompt=null,ad=false}={}){
+function page({prompt=null,ad=false,failure=null}={}){
  const lines=[],handlers={},actions={};
  globalThis.window=globalThis;globalThis.HTMLMediaElement=FakeMedia;
  globalThis.__sixDiag={log:l=>lines.push(JSON.parse(l))};
  globalThis.document={visibilityState:'hidden',addEventListener:(t,h)=>{(handlers[t]??=[]).push(h)},
-  querySelector:sel=>sel==='.ad-showing'?(ad?{}:null):sel==='ytmusic-you-there-renderer'?prompt:null};
+  querySelector:sel=>sel==='.ad-showing'?(ad?{}:null):sel==='ytmusic-you-there-renderer'?prompt:sel==='yt-player-error-message-renderer,.ytp-error'?failure:null};
  globalThis.navigator={mediaSession:{setActionHandler:(a,h)=>{actions[a]=h}}};
  return {lines,fire:(t,target)=>handlers[t]?.forEach(h=>h({target})),actions};
 }
@@ -43,4 +43,22 @@ test('the Continue watching prompt is answered once, and only with a matching bu
   const p=page({prompt:{querySelectorAll:()=>[{textContent:'Settings',getAttribute:()=>null,click:()=>assert.fail('wrong button')}]}});ytDiagnostics();
   mock.timers.tick(4000);assert.equal(p.lines[0].what,'Continue watching prompt shown, no button found');
  }finally{mock.timers.reset();cleanup()}
+});
+test('YouTube\'s own error screen is noted once, with its text and where Learn more goes',()=>{
+ mock.timers.enable({apis:['setInterval']});
+ try{
+  let shown=true;
+  const failure={textContent:'  Something went wrong.\n Refresh or try again later.   Learn more ',checkVisibility:()=>shown,querySelector:()=>({href:'https://support.google.com/youtube/answer/12345?hl=en'})};
+  const p=page({failure});ytDiagnostics();
+  mock.timers.tick(4000);mock.timers.tick(4000);
+  const logged=p.lines.filter(l=>l.what==='YouTube showed a player error');
+  assert.equal(logged.length,1);assert.equal(logged[0].text,'Something went wrong. Refresh or try again later. Learn more');assert.equal(logged[0].learnMore,'support.google.com/youtube/answer/12345');
+  shown=false;mock.timers.tick(4000);shown=true;mock.timers.tick(4000);      // gone, then back: noted again
+  assert.equal(p.lines.filter(l=>l.what==='YouTube showed a player error').length,2);
+ }finally{mock.timers.reset();cleanup()}
+});
+test('the ad remover only runs when Six was started with the ad switch on',()=>{
+ const {ytAdsRequested}=require('./ytmusic-preload');
+ assert.equal(ytAdsRequested(['electron','app','--six-yt-ads=1']),true);
+ assert.equal(ytAdsRequested(['electron','app']),false);assert.equal(ytAdsRequested(undefined),false);assert.equal(ytAdsRequested(['--six-yt-ads=0']),false);
 });

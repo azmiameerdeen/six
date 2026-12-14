@@ -50,8 +50,13 @@ function ytDiagnostics(){
   const original=session.setActionHandler.bind(session);
   session.setActionHandler=(action,handler)=>original(action,action==='pause'&&typeof handler==='function'?function(...args){log('media control asked to pause',{});return handler.apply(this,args)}:handler);
  }
- let answered=false;
+ let answered=false,errorShown=false;
  if(typeof setInterval!=='undefined')setInterval(()=>{
+  // YouTube's own "Something went wrong" screen: note it once, with the text and where its Learn more link goes.
+  const failure=document.querySelector('yt-player-error-message-renderer,.ytp-error');
+  const visible=failure&&(typeof failure.checkVisibility!=='function'||failure.checkVisibility());
+  if(visible&&!errorShown){errorShown=true;let more='';try{more=new URL(failure.querySelector('a')?.href||'').hostname+new URL(failure.querySelector('a').href).pathname.slice(0,40)}catch{}log('YouTube showed a player error',{text:(failure.textContent||'').replace(/\s+/g,' ').trim().slice(0,160),learnMore:more})}
+  if(!visible)errorShown=false;
   const prompt=document.querySelector('ytmusic-you-there-renderer');
   if(!prompt){answered=false;return}
   const yes=[...prompt.querySelectorAll('button,[role=button]')].find(b=>/yes|continue/i.test(b.textContent||b.getAttribute('aria-label')||''));
@@ -59,9 +64,11 @@ function ytDiagnostics(){
   if(yes)yes.click();
  },4000);
 }
+ // Ad removal only runs when Six was asked to start it (the tray switch); everything else here is passive.
+function ytAdsRequested(argv){return (argv||[]).includes('--six-yt-ads=1')}
 if(typeof location!=='undefined'&&location.protocol==='https:'&&['music.youtube.com','www.youtube.com','youtube.com'].includes(location.hostname)){
  contextBridge.exposeInMainWorld('__sixDiag',{log:line=>{if(typeof line==='string')ipcRenderer.send('six-diag',line.slice(0,400))}});
- contextBridge.executeInMainWorld({func:ytAdShield});
+ if(ytAdsRequested(typeof process!=='undefined'?process.argv:[]))contextBridge.executeInMainWorld({func:ytAdShield});
  contextBridge.executeInMainWorld({func:ytDiagnostics});
 }
-if(typeof module!=="undefined")module.exports={ytAdShield,ytDiagnostics}; // for tests
+if(typeof module!=="undefined")module.exports={ytAdShield,ytDiagnostics,ytAdsRequested}; // for tests

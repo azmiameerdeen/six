@@ -82,7 +82,11 @@ let blockedLogged=0;
 function noteBlocked(id,url){let host;try{const u=new URL(url);host=u.hostname;if(id==='ytmusic'&&blockedLogged++<200)diag('blocked request for ytmusic: '+host+u.pathname.slice(0,60))}catch{return}const set=blockedHosts.get(id)||new Set();if(set.has(host))return;set.add(host);blockedHosts.set(id,set);
  blockedWrite??=setTimeout(()=>{blockedWrite=null;try{fs.writeFileSync(path.join(app.getPath('userData'),'adblock-blocked.txt'),[...blockedHosts].map(([sid,hosts])=>sid+': '+[...hosts].sort().join(' ')).join('\n')+'\n')}catch{}},5000);}
 // Teams reports call activity; YouTube Music gets ad removal while ad blocking is on (applies when the tab next opens).
-function preloadFor(id){if(id==='teams')return path.join(__dirname,'teams-call-preload.js');if(id==='ytmusic'&&settings._adblock!==false)return path.join(__dirname,'ytmusic-preload.js')}
+// YouTube Music ad removal is a switch that is OFF unless chosen: YouTube answers it with "Something went wrong"
+// after about 30 seconds of playback. Blocking ad hosts and the page script both stay out of its way when off.
+const ytmusicAdsOn=()=>settings._ytmusicAds===true;
+const adblockEnabled=id=>settings._adblock!==false&&(id!=='ytmusic'||ytmusicAdsOn());
+function preloadFor(id){if(id==='teams')return path.join(__dirname,'teams-call-preload.js');if(id==='ytmusic')return path.join(__dirname,'ytmusic-preload.js')}
 function external(url){if(safeURL(url))shell.openExternal(url)}
 function focusService(){const e=views.get(active);if(e&&!e.view.webContents.isDestroyed())e.view.webContents.focus()}
 // Electron updates, checked a minute after Six opens and then daily. Six can be installed two ways:
@@ -173,7 +177,8 @@ function refreshControls(){
  {label:'Open Six',click:()=>{win.show();win.focus();focusService()}},
  {label:'Pause all notifications',type:'checkbox',checked:!!settings._quiet,click:()=>{settings._quiet=!settings._quiet;save();refreshControls();state()}},
  {label:'Mute all audio',type:'checkbox',checked:!!settings._muteAll,click:()=>{settings._muteAll=!settings._muteAll;save();refreshControls();state()}},
- {label:'Block ads and trackers',type:'checkbox',checked:settings._adblock!==false,click:()=>{settings._adblock=settings._adblock===false;save();for(const s of services)if(views.has(s.id)||sessions.has(session.fromPartition('persist:six-'+s.id)))applyAdblock(session.fromPartition('persist:six-'+s.id),settings._adblock,url=>noteBlocked(s.id,url));refreshControls()}},
+ {label:'Block ads and trackers',type:'checkbox',checked:settings._adblock!==false,click:()=>{settings._adblock=settings._adblock===false;save();for(const s of services)if(views.has(s.id)||sessions.has(session.fromPartition('persist:six-'+s.id)))applyAdblock(session.fromPartition('persist:six-'+s.id),adblockEnabled(s.id),url=>noteBlocked(s.id,url));refreshControls()}},
+ {label:'YouTube Music: remove ads (can break playback)',type:'checkbox',checked:ytmusicAdsOn(),click:()=>{settings._ytmusicAds=!ytmusicAdsOn();save();diag('YouTube Music ad removal '+(ytmusicAdsOn()?'turned on':'turned off'));if(sessions.has(session.fromPartition('persist:six-ytmusic')))applyAdblock(session.fromPartition('persist:six-ytmusic'),adblockEnabled('ytmusic'),url=>noteBlocked('ytmusic',url));if(views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
  ...electronMenuItems(),
  {type:'separator'},{label:'Quit Six',click:()=>{quitting=true;app.quit()}}]));
 }
@@ -239,7 +244,7 @@ function make(s){
  ses.webRequest.onBeforeSendHeaders((details,callback)=>{
   callback({requestHeaders:sanitizeAuthHeaders(details.url,details.requestHeaders)});
  });
- applyAdblock(ses,settings._adblock!==false,url=>noteBlocked(s.id,url));
+ applyAdblock(ses,adblockEnabled(s.id),url=>noteBlocked(s.id,url));
  ses.setPermissionCheckHandler((_wc,permission,origin,details)=>{
   const from=details?.securityOrigin||origin;
   if(teamsMediaAllowed(s.id,permission,from)||protectedMediaAllowed(s.id,permission,from)||clipboardWriteAllowed(permission,from)||persistentStorageAllowed(s.id,permission,from))return true;
@@ -255,7 +260,7 @@ function make(s){
    const result=await dialog.showMessageBox(win,{type:'question',buttons:['Deny','Allow'],defaultId:0,cancelId:0,message:s.name+' requests microphone / camera access',detail:'Origin: '+(details.requestingUrl||wc.getURL())});callback(result.response===1);
   }else{noteDenied(s.id,permission,from);callback(false)}
  });
- const view=new WebContentsView({webPreferences:{session:ses,preload:preloadFor(s.id),nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:true,webSecurity:true}}),wc=view.webContents;
+ const view=new WebContentsView({webPreferences:{session:ses,preload:preloadFor(s.id),additionalArguments:s.id==='ytmusic'&&ytmusicAdsOn()?['--six-yt-ads=1']:[],nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:true,webSecurity:true}}),wc=view.webContents;
  configureContents(wc,s,ses);
  wc.on('audio-state-changed',ev=>{const entry=views.get(s.id);if(entry&&ev.audible)entry.audibleAt=Date.now()});
  wc.on('did-start-navigation',(_event,_url,_inPlace,isMainFrame)=>{if(s.id==='teams'&&isMainFrame&&!_inPlace){const e=views.get(s.id);if(e){e.callMonitorReady=false;e.callActive=false}}});
