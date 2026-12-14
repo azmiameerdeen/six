@@ -4,13 +4,13 @@ Module._load=function(req,...a){return req==='electron'?{contextBridge:{executeI
 const {ytDiagnostics}=require('./ytmusic-preload');Module._load=load;
 class FakeMedia{constructor(o={}){Object.assign(this,{currentTime:61.4,duration:200,ended:false,readyState:4,muted:false},o)}}
 function page({prompt=null,ad=false,failure=null}={}){
- const lines=[],handlers={},actions={};
+ const lines=[],env=[],handlers={},actions={};
  globalThis.window=globalThis;globalThis.HTMLMediaElement=FakeMedia;
- globalThis.__sixDiag={log:l=>lines.push(JSON.parse(l))};
+ globalThis.__sixDiag={log:l=>{const o=JSON.parse(l);(o.what==='environment'?env:lines).push(o)}};
  globalThis.document={visibilityState:'hidden',addEventListener:(t,h)=>{(handlers[t]??=[]).push(h)},
   querySelector:sel=>sel==='.ad-showing'?(ad?{}:null):sel==='ytmusic-you-there-renderer'?prompt:sel==='yt-player-error-message-renderer,.ytp-error'?failure:null};
- globalThis.navigator={mediaSession:{setActionHandler:(a,h)=>{actions[a]=h}}};
- return {lines,fire:(t,target)=>handlers[t]?.forEach(h=>h({target})),actions};
+ globalThis.navigator={userAgent:'Mozilla/5.0 Test',userAgentData:{brands:[{brand:'Chromium',version:'148'},{brand:'Electron',version:'44'}]},webdriver:false,languages:['en-US','ms'],mediaSession:{setActionHandler:(a,h)=>{actions[a]=h}}};
+ return {lines,env,fire:(t,target)=>handlers[t]?.forEach(h=>h({target})),actions};
 }
 const cleanup=()=>{for(const k of ['window','HTMLMediaElement','__sixDiag','document','navigator'])delete globalThis[k]};
 test('a pause is logged with the state of the player, and who caused it',()=>{
@@ -75,4 +75,11 @@ test('the gentle skipper mutes and speeds up an ad, clicks Skip, and puts sound 
   video.muted=true;adOn=true;mock.timers.tick(300);adOn=false;mock.timers.tick(300);assert.equal(video.muted,true);  // a mute you chose stays
   assert.equal(ytSkipRequested(['x','--six-yt-skip=1']),true);assert.equal(ytSkipRequested(['x']),false);
  }finally{mock.timers.reset();delete globalThis.document}
+});
+test('what the page can see about the browser is logged once at start',()=>{
+ mock.timers.enable({apis:['setInterval']});
+ try{const p=page();ytDiagnostics();
+  assert.equal(p.env.length,1);assert.equal(p.env[0].ua,'Mozilla/5.0 Test');assert.equal(p.env[0].brands,'Chromium 148, Electron 44');
+  assert.equal(p.env[0].webdriver,false);assert.equal(p.env[0].languages,'en-US,ms');assert.equal(p.lines.length,0);
+ }finally{mock.timers.reset();cleanup()}
 });

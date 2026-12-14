@@ -78,7 +78,7 @@ function noteDenied(id,permission,url){
  if(deniedSeen.has(key))return;deniedSeen.add(key);
  diag('denied permission '+permission+' for '+id+' ('+host+')');
 }
-let blockedLogged=0;
+let blockedLogged=0,ytHeadersLogged=false;
 function noteBlocked(id,url){let host;try{const u=new URL(url);host=u.hostname;if(id==='ytmusic'&&blockedLogged++<200)diag('blocked request for ytmusic: '+host+u.pathname.slice(0,60))}catch{return}const set=blockedHosts.get(id)||new Set();if(set.has(host))return;set.add(host);blockedHosts.set(id,set);
  blockedWrite??=setTimeout(()=>{blockedWrite=null;try{fs.writeFileSync(path.join(app.getPath('userData'),'adblock-blocked.txt'),[...blockedHosts].map(([sid,hosts])=>sid+': '+[...hosts].sort().join(' ')).join('\n')+'\n')}catch{}},5000);}
 // Teams reports call activity; YouTube Music gets ad removal while ad blocking is on (applies when the tab next opens).
@@ -245,6 +245,10 @@ function make(s){
  }));
  ses.setUserAgent(browserUserAgent(ses.getUserAgent()));
  ses.webRequest.onBeforeSendHeaders((details,callback)=>{
+  if(s.id==='ytmusic'&&!ytHeadersLogged&&details.resourceType==='mainFrame'){
+   ytHeadersLogged=true;const h=details.requestHeaders;
+   diag('what YouTube Music is sent: user-agent='+(h['User-Agent']||h['user-agent']||'none')+' | sec-ch-ua='+(h['sec-ch-ua']||h['Sec-CH-UA']||'none'));
+  }
   callback({requestHeaders:sanitizeAuthHeaders(details.url,details.requestHeaders)});
  });
  applyAdblock(ses,adblockEnabled(s.id),url=>noteBlocked(s.id,url));

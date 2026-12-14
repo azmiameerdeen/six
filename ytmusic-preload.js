@@ -56,6 +56,11 @@ function ytAdSkipper(){
 function ytDiagnostics(){
  const send=line=>{try{window.__sixDiag.log(line)}catch{}};
  const log=(what,extra)=>send(JSON.stringify({what,vis:document.visibilityState,...extra}));
+ // What the page can see about this browser, once (YouTube may treat an embedded app differently).
+ try{
+  const brands=(navigator.userAgentData&&navigator.userAgentData.brands||[]).map(b=>b.brand+' '+b.version).join(', ');
+  log('environment',{ua:String(navigator.userAgent).slice(0,160),brands,webdriver:navigator.webdriver===true,chromeObject:typeof window.chrome,languages:String((navigator.languages||[]).join(','))});
+ }catch{}
  let lastInput=0;
  for(const type of ['pointerdown','keydown','wheel'])document.addEventListener(type,()=>{lastInput=Date.now()},true);
  const snapshot=el=>({time:Math.round(el.currentTime||0),of:Math.round(el.duration)||0,ended:!!el.ended,ready:el.readyState,muted:!!el.muted,ad:!!document.querySelector('.ad-showing'),
