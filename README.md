@@ -16,7 +16,7 @@ Your messaging services in one quiet home. Six is a small Linux desktop app that
 | Threads | threads.com | |
 | Instagram | instagram.com | |
 | Discord | discord.com | |
-| YouTube Music | music.youtube.com | Plays protected tracks; ads are removed |
+| YouTube Music | music.youtube.com | Opens in your browser by default (see below) |
 | Duck.ai | duck.ai | DuckDuckGo's AI chat |
 
 Each service has its own saved login, kept separate from the others.
@@ -46,7 +46,7 @@ The memory figure on the home screen is Six's real footprint: it uses the kernel
 ## Ads, scrollbars and menus
 
 - **Ad and tracker blocking.** Requests to known ad and tracking servers are blocked using [Peter Lowe's list](https://pgl.yoyo.org/adservers/) (bundled in `adblock-hosts.txt`, about 3,500 hosts). Pages you open are never blocked, only what they load. Switch it off from the tray menu. (YouTube Music is exempt unless its own ad switch is on.) The hosts blocked for each service are written to `~/.config/Six/adblock-blocked.txt`; if a page breaks, find its host there and remove it from `adblock-hosts.txt`.
-- **YouTube Music is left untouched.** By default no script or style of Six's runs inside YouTube Music's page, and its ads are not removed. YouTube checks that its page is unmodified and ends playback with "Something went wrong" about 30 seconds into a song when it is not, so even small page changes can break it. The tray switch **YouTube Music: leave the page untouched** (on by default) controls this. Turn it off to use the two ad options, **mute and fast-forward ads** (plays an ad at 16 times speed, muted) and **remove ads (can break playback)** (cancels YouTube's ad requests and strips ad slots from its player data). Changing any of these closes the YouTube Music tab; open it again to apply. YouTube Music Premium is the only ad-free option that cannot break. Ads that a site serves from its own servers, such as sponsored posts in Threads, are never removed.
+- **YouTube Music and ads.** By default the YouTube Music tab opens music.youtube.com in your normal browser, where your own ad blocker (if you use one) applies. Inside Six, YouTube's player ends playback with "Something went wrong" about 30 seconds into a song, whatever Six does: with ad removal on or off, graphics decoding on or off, Six's scripts out of the page, a fresh profile, and Electron 44 or 45 all gave the same result, while the same account plays fine in a normal browser. Six never changes anything on YouTube's pages while the tray switches **YouTube Music: open in my browser** and **leave the page untouched** are on (both are by default). If you turn the first off, YouTube Music opens inside Six again; turning off the second then allows the two ad options (**mute and fast-forward ads**, and **remove ads, which can break playback**). Each switch closes the YouTube Music tab inside Six. Ads that a site serves from its own servers, such as sponsored posts in Threads, are never removed.
 - **Hidden scrollbars.** Scrollbars are hidden everywhere; scrolling with the wheel, touchpad and keyboard still works.
 - **Right-click menu.** Spelling suggestions, open or copy a link, copy an image, and undo, redo, cut, copy, paste, paste as plain text and select all.
 
@@ -60,9 +60,9 @@ To avoid dropping a call, Six watches only whether a call is active (a yes or no
 
 ## YouTube Music and sign-in
 
-Six runs on [castlabs' Electron build](https://github.com/castlabs/electron-releases) (the `+wvcus` releases), which includes Widevine, so YouTube Music can play protected tracks. Widevine is only granted to YouTube's HTTPS pages for that tab, and it downloads the first time Six starts.
+Six runs on [castlabs' Electron build](https://github.com/castlabs/electron-releases) (the `+wvcus` releases), which includes Widevine, so sites that need protected playback work inside Six. Widevine is only granted to YouTube's HTTPS pages for the YouTube Music tab, and it downloads the first time Six starts.
 
-If music stops by itself, Six keeps a small local log in `~/.config/Six/diagnostics.log`: when a service was paused or closed for being idle, which YouTube requests were blocked, and, for YouTube Music, each pause with the state of the player and whether you, a media key or YouTube caused it. A service that played sound in the last 3 minutes is never paused for being idle, so the silent gap between songs cannot freeze it. Six also answers YouTube Music's "Continue watching?" prompt for you. The log stays on your laptop and is trimmed at 200 KB.
+If music stops by itself inside Six, Six keeps a small local log in `~/.config/Six/diagnostics.log`: when a service was paused or closed for being idle, refused permissions, YouTube Music's player errors with Chromium's own account of them, and a memory breakdown every 10 minutes. A service that played sound in the last 3 minutes is never paused for being idle, so the silent gap between songs cannot freeze it. The log stays on your laptop and is trimmed at 200 KB.
 
 Google rejects sign-in from many embedded apps. On `accounts.google.com` and `accounts.youtube.com` Six presents a plain browser identity so the sign-in goes through.
 

@@ -23,5 +23,8 @@ function nextLowMemory(wasLow,availableMB){
  return wasLow?availableMB<lowMemoryLeaveMB:availableMB<lowMemoryEnterMB;
 }
 function idleDelays(lowMemory){return lowMemory?{sleep:lowMemoryHibernateAfter,discard:lowMemoryDiscardAfter}:{sleep:hibernateAfter,discard:discardAfter}}
+// YouTube Music opens in the system browser by default: inside Six, YouTube's player ends playback with
+// "Something went wrong" about 30 seconds into a song, while the same account plays fine in a normal browser.
+function opensInBrowser(id,settings){return id==='ytmusic'&&settings._ytmusicExternal!==false}
 function safeURL(value){try{return ['https:','http:'].includes(new URL(value).protocol)}catch{return false}}
-module.exports={services,startupServices,sleepCandidates,discardCandidates,nextLowMemory,idleDelays,lowMemoryEnterMB,lowMemoryLeaveMB,recentlyAudible,safeURL,alwaysAwake,hibernateAfter,discardAfter,audibleGrace};
+module.exports={opensInBrowser,services,startupServices,sleepCandidates,discardCandidates,nextLowMemory,idleDelays,lowMemoryEnterMB,lowMemoryLeaveMB,recentlyAudible,safeURL,alwaysAwake,hibernateAfter,discardAfter,audibleGrace};

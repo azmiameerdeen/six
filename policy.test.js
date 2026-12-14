@@ -49,3 +49,8 @@ test('under low memory idle services pause after 2 minutes and close a minute la
  const frozen={...e('threads'),sleeping:true,sleptAt:now-90*1000};
  assert.deepEqual(discardCandidates([frozen],'x',now,low.discard),['threads']);assert.deepEqual(discardCandidates([frozen],'x',now,normal.discard),[]);
 });
+test('YouTube Music opens in the browser unless that is switched off; nothing else does',()=>{
+ const {opensInBrowser}=require('./policy');
+ assert.equal(opensInBrowser('ytmusic',{}),true);assert.equal(opensInBrowser('ytmusic',{_ytmusicExternal:true}),true);assert.equal(opensInBrowser('ytmusic',{_ytmusicExternal:false}),false);
+ for(const id of ['whatsapp','telegram','teams','threads','instagram','discord','duckai'])assert.equal(opensInBrowser(id,{}),false,id);
+});

@@ -15,7 +15,7 @@ const {contentStyle,authStyle}=require('./content-style');
 const {applyAdblock}=require('./adblock');
 const {contextMenuItems}=require('./context-menu');
 const path=require('node:path'),fs=require('node:fs');
-const {services,startupServices,sleepCandidates,discardCandidates,nextLowMemory,idleDelays,recentlyAudible,safeURL,alwaysAwake}=require('./policy');
+const {services,startupServices,sleepCandidates,discardCandidates,nextLowMemory,idleDelays,recentlyAudible,safeURL,alwaysAwake,opensInBrowser}=require('./policy');
 app.setName('Six');
 // Cap each service's HTTP cache (Chromium otherwise grows it to gigabytes per service).
 app.commandLine.appendSwitch('disk-cache-size',String(256*1024*1024));
@@ -39,7 +39,7 @@ function sampledMemory(){
  return memorySample.total;
 }
 function syncRenderingPriority(){updateRenderingPriority(views,active,win)}
-function state(){if(!win||win.isDestroyed())return;win.webContents.send('state',{active,quiet:!!settings._quiet,muteAll:!!settings._muteAll,services:services.map(s=>({...s,loaded:views.has(s.id),sleeping:!!views.get(s.id)?.sleeping,notifications:notificationsAllowed(settings,s.id),muted:audioMuted(settings,s.id),keepAlive:alwaysAwake.has(s.id)||!!settings[s.id],alwaysAwake:alwaysAwake.has(s.id),memoryMB:memorySample.services[s.id]||0})),memory:sampledMemory()})}
+function state(){if(!win||win.isDestroyed())return;win.webContents.send('state',{active,quiet:!!settings._quiet,muteAll:!!settings._muteAll,services:services.map(s=>({...s,loaded:views.has(s.id),sleeping:!!views.get(s.id)?.sleeping,notifications:notificationsAllowed(settings,s.id),muted:audioMuted(settings,s.id),keepAlive:alwaysAwake.has(s.id)||!!settings[s.id],alwaysAwake:alwaysAwake.has(s.id),memoryMB:memorySample.services[s.id]||0,external:opensInBrowser(s.id,settings)})),memory:sampledMemory()})}
 function layout(){for(const e of views.values())layoutServiceView(win,e)}
 function release(id){const e=views.get(id);if(!e)return;e.view.webContents.session.flushStorageData();views.delete(id);if(e.attached)win.contentView.removeChildView(e.view);e.view.webContents.close({waitForBeforeUnload:false})}
 // Freeze page timers without destroying its renderer or in-memory state.
@@ -192,6 +192,7 @@ function refreshControls(){
  {label:'Pause all notifications',type:'checkbox',checked:!!settings._quiet,click:()=>{settings._quiet=!settings._quiet;save();refreshControls();state()}},
  {label:'Mute all audio',type:'checkbox',checked:!!settings._muteAll,click:()=>{settings._muteAll=!settings._muteAll;save();refreshControls();state()}},
  {label:'Block ads and trackers',type:'checkbox',checked:settings._adblock!==false,click:()=>{settings._adblock=settings._adblock===false;save();for(const s of services)if(views.has(s.id)||sessions.has(session.fromPartition(partitionFor(s.id))))applyAdblock(session.fromPartition(partitionFor(s.id)),adblockEnabled(s.id),url=>noteBlocked(s.id,url));refreshControls()}},
+ {label:'YouTube Music: open in my browser',type:'checkbox',checked:opensInBrowser('ytmusic',settings),click:()=>{settings._ytmusicExternal=!opensInBrowser('ytmusic',settings);save();diag('YouTube Music '+(opensInBrowser('ytmusic',settings)?'opens in the browser':'opens inside Six'));if(opensInBrowser('ytmusic',settings)&&views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
  {label:'YouTube Music: leave the page untouched',type:'checkbox',checked:ytmusicClean(),click:()=>{settings._ytmusicClean=!ytmusicClean();save();diag('YouTube Music page '+(ytmusicClean()?'left untouched':'scripts allowed'));if(sessions.has(session.fromPartition(partitionFor('ytmusic'))))applyAdblock(session.fromPartition(partitionFor('ytmusic')),adblockEnabled('ytmusic'),url=>noteBlocked('ytmusic',url));if(views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
  {label:'YouTube Music: mute and fast-forward ads',enabled:!ytmusicClean(),type:'checkbox',checked:ytmusicSkipOn(),click:()=>{settings._ytmusicAdSkip=!ytmusicSkipOn();save();diag('YouTube Music ad skipping '+(ytmusicSkipOn()?'turned on':'turned off'));if(views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
  {label:'YouTube Music: remove ads (can break playback)',enabled:!ytmusicClean(),type:'checkbox',checked:ytmusicAdsOn(),click:()=>{settings._ytmusicAds=!ytmusicAdsOn();save();diag('YouTube Music ad removal '+(ytmusicAdsOn()?'turned on':'turned off'));if(sessions.has(session.fromPartition(partitionFor('ytmusic'))))applyAdblock(session.fromPartition(partitionFor('ytmusic')),adblockEnabled('ytmusic'),url=>noteBlocked('ytmusic',url));if(views.has('ytmusic')){if(active==='ytmusic'){hideActive();active=null}release('ytmusic')}refreshControls();state()}},
@@ -309,7 +310,7 @@ function make(s){
 mountServiceView(win,e);(s.id==='ytmusic'?widevineReady:Promise.resolve()).then(()=>{if(!wc.isDestroyed())return wc.loadURL(s.url)}).catch(()=>{});return e;
 }
 function hideActive(){const e=views.get(active);if(e){e.lastActive=Date.now();hideServiceView(e);syncRenderingPriority()}}
-function select(id){const s=services.find(s=>s.id===id);if(!s)return;if(active===id&&views.get(id)?.visible){const e=views.get(id);e.lastActive=Date.now();setSleeping(id,false).then(focusService);return}hideActive();active=id;const e=views.get(id)||make(s);e.lastActive=Date.now();showServiceView(win,e);syncRenderingPriority();setSleeping(id,false).then(()=>{if(active===id&&!e.view.webContents.isDestroyed())e.view.webContents.focus()});state()}
+function select(id){const s=services.find(s=>s.id===id);if(!s)return;if(opensInBrowser(id,settings)){external(s.url);return}if(active===id&&views.get(id)?.visible){const e=views.get(id);e.lastActive=Date.now();setSleeping(id,false).then(focusService);return}hideActive();active=id;const e=views.get(id)||make(s);e.lastActive=Date.now();showServiceView(win,e);syncRenderingPriority();setSleeping(id,false).then(()=>{if(active===id&&!e.view.webContents.isDestroyed())e.view.webContents.focus()});state()}
 app.on('second-instance',()=>{win?.show();win?.focus()});
 app.whenReady().then(()=>{
  try{settings=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'settings.json'),'utf8'))}catch{}

@@ -29,11 +29,11 @@ window.six.onState(state=>{
  for(const s of state.services){
   const c=controlsFor(s),isActive=s.id===state.active;
   c.item.classList.toggle('active',isActive);c.item.setAttribute('aria-pressed',String(isActive));
-  const statusKey=JSON.stringify([s.loaded,s.sleeping,s.keepAlive,s.alwaysAwake]);
+  const statusKey=JSON.stringify([s.loaded,s.sleeping,s.keepAlive,s.alwaysAwake,s.external]);
   if(c.statusKey===statusKey)continue;
   c.statusKey=statusKey;c.item.title=s.name+(s.sleeping?' · sleeping':'');c.free.hidden=!s.loaded;
   c.status.textContent=s.loaded&&!s.sleeping?'●':'◌';c.status.classList.toggle('awake',s.loaded&&!s.sleeping);
-  c.description.textContent=s.sleeping?'Sleeping · resume ↗':s.loaded?'Ready to continue ↗':'Open your space ↗';
+  c.description.textContent=s.external?'Opens in your browser ↗':s.sleeping?'Sleeping · resume ↗':s.loaded?'Ready to continue ↗':'Open your space ↗';
   c.pin.textContent=s.alwaysAwake?'Always awake':s.keepAlive?'Keep awake ✓':'Keep awake';c.pin.disabled=s.alwaysAwake;c.pin.classList.toggle('on',s.keepAlive);
  }
  showMemory(state);
