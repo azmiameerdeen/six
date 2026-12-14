@@ -87,7 +87,7 @@ Then start Six from the app menu. Quit it from the tray first if an older copy i
 
 ## Electron updates
 
-Six runs on Electron, which is also the browser engine, so it needs regular security updates. Six checks castlabs' releases a minute after it starts, and then once a day. Only stable builds in the same major version (for example 44.x) are ever installed; a new major version is never installed automatically.
+Six runs on Electron, which is also the browser engine, so it needs regular security updates. Six checks castlabs' releases a minute after it starts, and then once a day. Only stable builds in the same major version (for example 45.x) are ever installed; a new major version is never installed automatically.
 
 **User install (recommended): fully automatic.** Six lives in `~/.local/share/six`, which it can write to.
 
