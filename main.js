@@ -78,7 +78,12 @@ function noteDenied(id,permission,url){
  if(deniedSeen.has(key))return;deniedSeen.add(key);
  diag('denied permission '+permission+' for '+id+' ('+host+')');
 }
-let blockedLogged=0,ytHeadersLogged=false;
+let blockedLogged=0,ytHeadersLogged=false,ytFailuresLogged=0;
+// YouTube Music requests that failed, to see what the "Something went wrong" screen is reacting to.
+function noteYtFailure(what,url){
+ if(ytFailuresLogged>=100)return;
+ try{const u=new URL(url);ytFailuresLogged++;diag('ytmusic request failed ('+what+'): '+u.hostname.replace(/^rr\d+---.*?\.googlevideo\.com$/,'*.googlevideo.com')+u.pathname.slice(0,40))}catch{}
+}
 function noteBlocked(id,url){let host;try{const u=new URL(url);host=u.hostname;if(id==='ytmusic'&&blockedLogged++<200)diag('blocked request for ytmusic: '+host+u.pathname.slice(0,60))}catch{return}const set=blockedHosts.get(id)||new Set();if(set.has(host))return;set.add(host);blockedHosts.set(id,set);
  blockedWrite??=setTimeout(()=>{blockedWrite=null;try{fs.writeFileSync(path.join(app.getPath('userData'),'adblock-blocked.txt'),[...blockedHosts].map(([sid,hosts])=>sid+': '+[...hosts].sort().join(' ')).join('\n')+'\n')}catch{}},5000);}
 // Teams reports call activity; YouTube Music gets ad removal while ad blocking is on (applies when the tab next opens).
@@ -251,6 +256,11 @@ function make(s){
   }
   callback({requestHeaders:sanitizeAuthHeaders(details.url,details.requestHeaders)});
  });
+ if(s.id==='ytmusic'){
+  const watched={urls:['*://*.googlevideo.com/*','*://music.youtube.com/youtubei/*']};
+  ses.webRequest.onCompleted(watched,d=>{if(d.statusCode>=400)noteYtFailure('HTTP '+d.statusCode,d.url)});
+  ses.webRequest.onErrorOccurred(watched,d=>{if(d.error!=='net::ERR_ABORTED')noteYtFailure(d.error,d.url)});
+ }
  applyAdblock(ses,adblockEnabled(s.id),url=>noteBlocked(s.id,url));
  ses.setPermissionCheckHandler((_wc,permission,origin,details)=>{
   const from=details?.securityOrigin||origin;

@@ -61,6 +61,9 @@ function ytDiagnostics(){
   const brands=(navigator.userAgentData&&navigator.userAgentData.brands||[]).map(b=>b.brand+' '+b.version).join(', ');
   log('environment',{ua:String(navigator.userAgent).slice(0,160),brands,webdriver:navigator.webdriver===true,chromeObject:typeof window.chrome,languages:String((navigator.languages||[]).join(','))});
  }catch{}
+ try{
+  if(navigator.requestMediaKeySystemAccess)navigator.requestMediaKeySystemAccess('com.widevine.alpha',[{initDataTypes:['cenc'],audioCapabilities:[{contentType:'audio/mp4;codecs="mp4a.40.2"'}]}]).then(()=>log('widevine available',{}),e=>log('widevine unavailable',{error:String(e).slice(0,120)}));
+ }catch{}
  let lastInput=0;
  for(const type of ['pointerdown','keydown','wheel'])document.addEventListener(type,()=>{lastInput=Date.now()},true);
  const snapshot=el=>({time:Math.round(el.currentTime||0),of:Math.round(el.duration)||0,ended:!!el.ended,ready:el.readyState,muted:!!el.muted,ad:!!document.querySelector('.ad-showing'),
@@ -73,12 +76,17 @@ function ytDiagnostics(){
   const original=session.setActionHandler.bind(session);
   session.setActionHandler=(action,handler)=>original(action,action==='pause'&&typeof handler==='function'?function(...args){log('media control asked to pause',{});return handler.apply(this,args)}:handler);
  }
- let answered=false,errorShown=false;
+ let answered=false,errorShown=false;const hooked=new WeakSet();
  if(typeof setInterval!=='undefined')setInterval(()=>{
   // YouTube's own "Something went wrong" screen: note it once, with the text and where its Learn more link goes.
   const failure=document.querySelector('yt-player-error-message-renderer,.ytp-error');
   const visible=failure&&(typeof failure.checkVisibility!=='function'||failure.checkVisibility());
-  if(visible&&!errorShown){errorShown=true;let more='';try{more=new URL(failure.querySelector('a')?.href||'').hostname+new URL(failure.querySelector('a').href).pathname.slice(0,40)}catch{}log('YouTube showed a player error',{text:(failure.textContent||'').replace(/\s+/g,' ').trim().slice(0,160),learnMore:more})}
+  // The player's own account of the failure (read only), and its error events.
+  try{
+   const pl=document.querySelector('#movie_player');
+   if(pl&&typeof pl.addEventListener==='function'&&!hooked.has(pl)){hooked.add(pl);pl.addEventListener('onError',code=>log('player onError',{code}))}
+  }catch{}
+  if(visible&&!errorShown){errorShown=true;let why={};try{const pl=document.querySelector('#movie_player');const ps=pl&&pl.getPlayerResponse&&pl.getPlayerResponse().playabilityStatus;if(ps)why={status:ps.status,reason:String(ps.reason||'').slice(0,100)};if(pl&&pl.getPlayerState)why.state=pl.getPlayerState()}catch{}log('player state at the error',why);let more='';try{more=new URL(failure.querySelector('a')?.href||'').hostname+new URL(failure.querySelector('a').href).pathname.slice(0,40)}catch{}log('YouTube showed a player error',{text:(failure.textContent||'').replace(/\s+/g,' ').trim().slice(0,160),learnMore:more})}
   if(!visible)errorShown=false;
   const prompt=document.querySelector('ytmusic-you-there-renderer');
   if(!prompt){answered=false;return}

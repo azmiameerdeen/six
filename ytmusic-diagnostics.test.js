@@ -3,13 +3,13 @@ const Module=require('node:module'),load=Module._load;
 Module._load=function(req,...a){return req==='electron'?{contextBridge:{executeInMainWorld(){throw new Error('must not run outside YouTube')}},ipcRenderer:{}}:load.call(this,req,...a)};
 const {ytDiagnostics}=require('./ytmusic-preload');Module._load=load;
 class FakeMedia{constructor(o={}){Object.assign(this,{currentTime:61.4,duration:200,ended:false,readyState:4,muted:false},o)}}
-function page({prompt=null,ad=false,failure=null}={}){
+function page({prompt=null,ad=false,failure=null,player=null,widevine=null}={}){
  const lines=[],env=[],handlers={},actions={};
  globalThis.window=globalThis;globalThis.HTMLMediaElement=FakeMedia;
  globalThis.__sixDiag={log:l=>{const o=JSON.parse(l);(o.what==='environment'?env:lines).push(o)}};
  globalThis.document={visibilityState:'hidden',addEventListener:(t,h)=>{(handlers[t]??=[]).push(h)},
-  querySelector:sel=>sel==='.ad-showing'?(ad?{}:null):sel==='ytmusic-you-there-renderer'?prompt:sel==='yt-player-error-message-renderer,.ytp-error'?failure:null};
- globalThis.navigator={userAgent:'Mozilla/5.0 Test',userAgentData:{brands:[{brand:'Chromium',version:'148'},{brand:'Electron',version:'44'}]},webdriver:false,languages:['en-US','ms'],mediaSession:{setActionHandler:(a,h)=>{actions[a]=h}}};
+  querySelector:sel=>sel==='.ad-showing'?(ad?{}:null):sel==='ytmusic-you-there-renderer'?prompt:sel==='yt-player-error-message-renderer,.ytp-error'?failure:sel==='#movie_player'?player:null};
+ globalThis.navigator={userAgent:'Mozilla/5.0 Test',userAgentData:{brands:[{brand:'Chromium',version:'148'},{brand:'Electron',version:'44'}]},webdriver:false,languages:['en-US','ms'],mediaSession:{setActionHandler:(a,h)=>{actions[a]=h}},...(widevine?{requestMediaKeySystemAccess:widevine}:{})};
  return {lines,env,fire:(t,target)=>handlers[t]?.forEach(h=>h({target})),actions};
 }
 const cleanup=()=>{for(const k of ['window','HTMLMediaElement','__sixDiag','document','navigator'])delete globalThis[k]};
@@ -81,5 +81,23 @@ test('what the page can see about the browser is logged once at start',()=>{
  try{const p=page();ytDiagnostics();
   assert.equal(p.env.length,1);assert.equal(p.env[0].ua,'Mozilla/5.0 Test');assert.equal(p.env[0].brands,'Chromium 148, Electron 44');
   assert.equal(p.env[0].webdriver,false);assert.equal(p.env[0].languages,'en-US,ms');assert.equal(p.lines.length,0);
+ }finally{mock.timers.reset();cleanup()}
+});
+test('the player\'s own reason and error events are logged, and whether Widevine is available',async()=>{
+ mock.timers.enable({apis:['setInterval']});
+ try{
+  const handlers={};
+  const player={addEventListener:(n,h)=>{handlers[n]=h},getPlayerResponse:()=>({playabilityStatus:{status:'ERROR',reason:'Something went wrong'}}),getPlayerState:()=>-1};
+  const failure={textContent:'Something went wrong',checkVisibility:()=>true,querySelector:()=>null};
+  const p=page({failure,player,widevine:async()=>({})});ytDiagnostics();
+  mock.timers.tick(4000);handlers.onError(150);await Promise.resolve();await Promise.resolve();
+  assert.ok(p.lines.some(l=>l.what==='player onError'&&l.code===150));
+  const st=p.lines.find(l=>l.what==='player state at the error');assert.equal(st.status,'ERROR');assert.equal(st.reason,'Something went wrong');assert.equal(st.state,-1);
+  assert.ok(p.lines.some(l=>l.what==='widevine available'));
+ }finally{mock.timers.reset();cleanup()}
+ mock.timers.enable({apis:['setInterval']});
+ try{
+  const p=page({widevine:async()=>{throw new Error('not supported')}});ytDiagnostics();await Promise.resolve();await Promise.resolve();await Promise.resolve();
+  assert.ok(p.lines.some(l=>l.what==='widevine unavailable'&&/not supported/.test(l.error)));
  }finally{mock.timers.reset();cleanup()}
 });
