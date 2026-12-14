@@ -33,6 +33,24 @@ function ytAdShield(){
  },500);
  return strip;
 }
+// The gentle option: block nothing and change nothing in YouTube's data. When an ad plays, mute it and run it at
+// 16x so it is over in a second or two, and click Skip if one is offered. Ad requests and their reports all
+// happen as normal; afterwards the sound and speed are put back.
+function ytAdSkipper(){
+ let saved=null;
+ setInterval(()=>{
+  const player=document.querySelector('.ad-showing');
+  if(!player){
+   if(saved){saved.video.muted=saved.muted;saved.video.playbackRate=saved.rate;saved=null}
+   return;
+  }
+  const video=player.querySelector('video');
+  if(!video)return;
+  if(!saved)saved={video,muted:video.muted,rate:video.playbackRate||1};
+  video.muted=true;video.playbackRate=16;
+  document.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button')?.click();
+ },300);
+}
 // Records why playback stops, to Six's local diagnostics log (never sent anywhere), and answers YouTube
 // Music's "Continue watching?" prompt, which pauses music until it is clicked.
 function ytDiagnostics(){
@@ -66,9 +84,12 @@ function ytDiagnostics(){
 }
  // Ad removal only runs when Six was asked to start it (the tray switch); everything else here is passive.
 function ytAdsRequested(argv){return (argv||[]).includes('--six-yt-ads=1')}
+function ytSkipRequested(argv){return (argv||[]).includes('--six-yt-skip=1')}
 if(typeof location!=='undefined'&&location.protocol==='https:'&&['music.youtube.com','www.youtube.com','youtube.com'].includes(location.hostname)){
  contextBridge.exposeInMainWorld('__sixDiag',{log:line=>{if(typeof line==='string')ipcRenderer.send('six-diag',line.slice(0,400))}});
- if(ytAdsRequested(typeof process!=='undefined'?process.argv:[]))contextBridge.executeInMainWorld({func:ytAdShield});
+ const args=typeof process!=='undefined'?process.argv:[];
+ if(ytAdsRequested(args))contextBridge.executeInMainWorld({func:ytAdShield});         // blocks and strips (it also skips ads)
+ else if(ytSkipRequested(args))contextBridge.executeInMainWorld({func:ytAdSkipper}); // only mutes and speeds up
  contextBridge.executeInMainWorld({func:ytDiagnostics});
 }
-if(typeof module!=="undefined")module.exports={ytAdShield,ytDiagnostics,ytAdsRequested}; // for tests
+if(typeof module!=="undefined")module.exports={ytAdShield,ytAdSkipper,ytDiagnostics,ytAdsRequested,ytSkipRequested}; // for tests

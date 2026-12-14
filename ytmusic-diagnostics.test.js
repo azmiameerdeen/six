@@ -62,3 +62,17 @@ test('the ad remover only runs when Six was started with the ad switch on',()=>{
  assert.equal(ytAdsRequested(['electron','app','--six-yt-ads=1']),true);
  assert.equal(ytAdsRequested(['electron','app']),false);assert.equal(ytAdsRequested(undefined),false);assert.equal(ytAdsRequested(['--six-yt-ads=0']),false);
 });
+test('the gentle skipper mutes and speeds up an ad, clicks Skip, and puts sound and speed back afterwards',()=>{
+ mock.timers.enable({apis:['setInterval']});
+ const {ytAdSkipper,ytSkipRequested}=require('./ytmusic-preload');
+ try{
+  const video={muted:false,playbackRate:1};let skips=0,adOn=true;
+  const skip={click:()=>skips++};
+  globalThis.document={querySelector:sel=>sel==='.ad-showing'?(adOn?{querySelector:()=>video}:null):/ytp-skip-ad-button/.test(sel)?skip:null};
+  ytAdSkipper();
+  mock.timers.tick(300);assert.equal(video.muted,true);assert.equal(video.playbackRate,16);assert.equal(skips,1);
+  adOn=false;mock.timers.tick(300);assert.equal(video.muted,false);assert.equal(video.playbackRate,1);
+  video.muted=true;adOn=true;mock.timers.tick(300);adOn=false;mock.timers.tick(300);assert.equal(video.muted,true);  // a mute you chose stays
+  assert.equal(ytSkipRequested(['x','--six-yt-skip=1']),true);assert.equal(ytSkipRequested(['x']),false);
+ }finally{mock.timers.reset();delete globalThis.document}
+});
