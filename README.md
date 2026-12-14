@@ -85,18 +85,18 @@ Then start Six from the app menu. Quit it from the tray first if an older copy i
 
 ## Electron updates
 
-Six runs on Electron, which is also the browser engine, so it needs regular security updates. Six checks castlabs' releases a minute after it starts, and then once a day. Only stable builds in the same major version (for example 45.x) are ever installed; a new major version is never installed automatically.
+Six runs on Electron, which is also the browser engine, so it needs regular security updates. Six checks castlabs' releases a minute after it starts, and then once a day.
 
-**User install (recommended): fully automatic.** Six lives in `~/.local/share/six`, which it can write to.
+**User install (recommended): fully automatic, always the newest stable build.** Six lives in `~/.local/share/six`, which it can write to.
 
-- A newer build is downloaded, checked against the SHA-256 that GitHub publishes for it, unpacked and test-run, all in the background with no prompt.
-- It is used the next time Six starts. A notification says so, and the tray menu has **Restart Six to use Electron X** if you want it now.
+- The newest **stable** build is followed, **new major versions included** (a pre-release is never installed). It is downloaded, checked against the SHA-256 that GitHub publishes for it, unpacked and test-run, all in the background with no prompt.
+- It is used the next time Six starts. A notification says so (and warns when it is a new major version), and the tray menu has **Restart Six to use Electron X** if you want it now.
 - If the new Electron crashes before Six has been running for 20 seconds, the launcher puts the previous one back, starts that instead, and remembers the bad version so it is not tried again.
-- The build in use and the one before it are kept; older ones are removed.
+- The build in use and the one before it are kept; older ones are removed. If a new build starts but something misbehaves, the tray item **Go back to Electron X…** restarts Six on the previous build and does not install the one you left again (a later build is still offered).
 
 Set it up as described under **Install** above. The AppArmor rule it asks for is the same kind Ubuntu ships for Discord, Chrome and Brave: it only lets Electron under `~/.local/share/six/electron/` use user namespaces, which Chromium's sandbox needs, and restricts nothing else.
 
-**System-wide (`/opt`) install: one click.** The root-owned copy cannot update itself. Six shows a dialog (or a notification and tray item when hidden); **Update now** asks for your password and `update-electron.sh` downloads, verifies and swaps in the build, keeping the previous one in `/opt/six-messenger/.electron-previous` (undo with `pkexec /opt/six-messenger/update-electron.sh rollback`).
+**System-wide (`/opt`) install: one click.** The root-owned copy cannot update itself, and only offers builds of the same major version. Six shows a dialog (or a notification and tray item when hidden); **Update now** asks for your password and `update-electron.sh` downloads, verifies and swaps in the build, keeping the previous one in `/opt/six-messenger/.electron-previous` (undo with `pkexec /opt/six-messenger/update-electron.sh rollback`).
 
 To turn the check off, add `"_electronUpdateCheck":false` to `~/.config/Six/settings.json`. The check sends one request to GitHub's public API and nothing else.
 

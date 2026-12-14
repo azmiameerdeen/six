@@ -32,3 +32,15 @@ test('a failed or offline request means no update, not an error',async()=>{
  assert.equal((await checkForUpdate('44.10.1',async()=>({ok:true,json:async()=>[rel('44.10.2')]}))).version,'44.10.2');
  await assert.rejects(checkForUpdate('44.10.1',async()=>{throw new Error('offline')}));
 });
+test('the user install can follow the newest stable build across major versions, but never goes backwards or to a pre-release',()=>{
+ const releases=[rel('46.0.0',{prerelease:true}),rel('46.0.1'),rel('45.5.0'),rel('44.11.6'),rel('43.8.13')];
+ const any={sameMajor:false};
+ assert.equal(pickUpdate(releases,'45.5.0+wvcus',[],any).version,'46.0.1');           // a new major, once it is stable
+ assert.equal(pickUpdate(releases,'44.11.6+wvcus',[],any).version,'46.0.1');          // jumps straight to the newest
+ assert.equal(pickUpdate(releases,'46.0.1+wvcus',[],any),null);                       // already newest
+ assert.equal(pickUpdate(releases,'47.0.0+wvcus',[],any),null);                       // newer than anything listed: no downgrade
+ assert.equal(pickUpdate(releases,'45.5.0+wvcus',['46.0.1'],any),null);               // a build that failed to start is skipped
+ assert.equal(pickUpdate([rel('46.0.0',{prerelease:true}),rel('45.5.0')],'45.5.0+wvcus',[],any),null); // only a pre-release is newer
+ assert.equal(pickUpdate(releases,'45.4.0+wvcus').version,'45.5.0');                // default behaviour unchanged: same major only
+ assert.equal(pickUpdate(releases,'45.5.0+wvcus'),null);
+});

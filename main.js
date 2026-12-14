@@ -96,9 +96,32 @@ const electronVersion=process.versions.electron;
 const userInstall=()=>app.getAppPath()===path.join(USER_BASE,'app');
 const optInstall=()=>app.getAppPath()==='/opt/six-messenger'&&fs.existsSync(OPT_UPDATER);
 let stagedElectron=null;
+// The build Six was on before the current one (kept for going back), if it is still on disk.
+function previousElectron(){
+ try{
+  const v=fs.readFileSync(path.join(USER_ELECTRON,'previous'),'utf8').trim();
+  return /^\d+\.\d+\.\d+$/.test(v)&&v!==electronVersion.split('+')[0]&&fs.existsSync(path.join(USER_ELECTRON,v,'electron'))?v:null;
+ }catch{return null}
+}
+async function goBackElectron(){
+ const prev=previousElectron();
+ if(!prev||!userInstall())return;
+ const now=electronVersion.split('+')[0];
+ const {response}=await dialog.showMessageBox(win&&!win.isDestroyed()?win:undefined,{type:'question',title:'Go back to Electron '+prev,message:'Go back to Electron '+prev+'?',detail:'Six restarts on '+prev+' and will not install '+now+' again. Newer builds are still offered.',buttons:['Go back','Cancel'],defaultId:1,cancelId:1});
+ if(response!==0)return;
+ try{
+  fs.appendFileSync(path.join(USER_ELECTRON,'bad'),now+'\n');
+  const pending=path.join(USER_ELECTRON,'pending');fs.writeFileSync(pending+'.tmp',prev+'\n');fs.renameSync(pending+'.tmp',pending);
+  diag('going back from Electron '+now+' to '+prev);
+  restartSix();
+ }catch(err){dialog.showMessageBox(undefined,{type:'error',title:'Could not go back',message:String(err.message).slice(0,200)}).catch(()=>{})}
+}
 function electronMenuItems(){
  const plain={label:'Electron '+electronVersion.split('+')[0],enabled:false};
- if(userInstall())return [stagedElectron?{label:'Restart Six to use Electron '+stagedElectron,click:restartSix}:plain];
+ if(userInstall()){
+  const prev=previousElectron();
+  return [stagedElectron?{label:'Restart Six to use Electron '+stagedElectron,click:restartSix}:plain,...(prev?[{label:'Go back to Electron '+prev+'…',click:goBackElectron}]:[])];
+ }
  if(optInstall())return [updateInfo?{label:'Update Electron to '+updateInfo.version+'…',enabled:!updating,click:installElectronUpdate}:plain];
  return [];
 }
@@ -107,12 +130,17 @@ async function checkElectronUpdate(){
  if(quitting||settings._electronUpdateCheck===false)return;
  try{
   if(userInstall()){
-   const found=await checkForUpdate(electronVersion,fetch,readBad(USER_ELECTRON));
+   const found=await checkForUpdate(electronVersion,fetch,readBad(USER_ELECTRON),{sameMajor:false}); // the newest stable build, new major versions included
    if(!found||quitting)return;
    const fresh=await stageUpdate({electronDir:USER_ELECTRON,update:found});
    pruneOldVersions(USER_ELECTRON);
    stagedElectron=found.version;refreshControls();
-   if(fresh)new Notification({title:'Six: Electron '+found.version+' installed',body:'Six will use it the next time it starts. Use the tray menu to restart now.'}).show();
+   if(fresh){
+    const major=v=>String(v).split('.')[0],prev=previousElectron()||electronVersion.split('+')[0];
+    const newMajor=major(found.version)!==major(electronVersion);
+    diag('Electron '+found.version+' staged'+(newMajor?' (new major version)':''));
+    new Notification({title:'Six: Electron '+found.version+' installed',body:'Six will use it the next time it starts'+(newMajor?'. It is a new major version: if anything misbehaves, use the tray menu to go back to '+electronVersion.split('+')[0]+'.':'. Use the tray menu to restart now.')}).show();
+   }
   }else if(optInstall()){
    const found=await checkForUpdate(electronVersion);
    if(!found||quitting)return;
