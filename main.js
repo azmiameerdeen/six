@@ -3,8 +3,9 @@ const {execFile}=require('node:child_process');
 const {checkForUpdate}=require('./electron-update');
 const {stageUpdate,pruneOldVersions,readBad}=require('./self-update');
 const {measureMemory,describeMemory,availableMB}=require('./memory');
+const {linkDestination,isAuthURL,isOwnURL}=require('./link-policy');
 const os=require('node:os');
-const {notificationsAllowed,audioMuted,browserUserAgent,popupAllowed,authUserAgent,isGoogleAuth,sanitizeAuthHeaders}=require('./notification-policy');
+const {notificationsAllowed,audioMuted,browserUserAgent,authUserAgent,isGoogleAuth,sanitizeAuthHeaders}=require('./notification-policy');
 const {teamsMediaAllowed,clipboardWriteAllowed,persistentStorageAllowed}=require('./media-policy');
 const {jumpTelegramLatest}=require('./telegram-latest');
 const {makeScreenShareHandler,sourceLabel}=require('./screen-sharing');
@@ -222,16 +223,39 @@ function configureContents(wc,s,ses){
   else wc.setUserAgent(browserUserAgent(ses.getUserAgent()));
  });
  wc.setAudioMuted(audioMuted(settings,s.id));
+ // Links: sign-in and the service's own pages stay inside Six; every other web link opens in the default browser.
+ // While a sign-in is under way (about 2 minutes after reaching an identity provider) pages it passes through, such
+ // as a company's own login, stay inside too.
+ let authFlowUntil=0;
+ const decide=url=>{
+  let where=linkDestination(s.id,url,wc.getURL());
+  if(where==='outside'&&Date.now()<authFlowUntil)where='inside';
+  if(where==='inside'&&isAuthURL(url))authFlowUntil=Date.now()+2*60*1000;
+  return where;
+ };
+ wc.on('did-navigate',(_event,url)=>{if(isOwnURL(s.id,url))authFlowUntil=0});
  wc.setWindowOpenHandler(({url})=>{
-  if(popupAllowed(url,wc.getURL()))return {action:'allow',overrideBrowserWindowOptions:{parent:win,autoHideMenuBar:true,webPreferences:{session:ses,preload:preloadFor(s.id),nodeIntegration:false,contextIsolation:true,sandbox:true}}};
-  if(safeURL(url))external(url);
+  const where=decide(url);
+  if(where==='inside')return {action:'allow',overrideBrowserWindowOptions:{parent:win,autoHideMenuBar:true,webPreferences:{session:ses,preload:preloadFor(s.id),nodeIntegration:false,contextIsolation:true,sandbox:true}}};
+  if(where==='outside')external(url);
   return {action:'deny'};
  });
  wc.on('did-create-window',popup=>{
   popups.set(popup,s.id);configureContents(popup.webContents,s,ses);
   popup.on('closed',()=>{popups.delete(popup);if(!quitting){win.show();win.focus();focusService()}});
  });
- wc.on('will-navigate',(event,url)=>{if(!safeURL(url)&&url!=='about:blank')event.preventDefault()});
+ const guard=event=>{
+  const url=event.url;
+  if(!url||event.isMainFrame===false)return;
+  const where=decide(url);
+  if(where==='inside')return;
+  event.preventDefault();
+  if(where==='outside'){
+   external(url);
+   const own=BrowserWindow.fromWebContents(wc);if(own&&popups.has(own))own.close(); // a pop-up that only existed to reach an outside link
+  }
+ };
+ wc.on('will-navigate',guard);wc.on('will-redirect',guard);
 }
 function make(s){
  const ses=session.fromPartition(partitionFor(s.id));
@@ -310,6 +334,18 @@ app.whenReady().then(()=>{
  win.setMenuBarVisibility(false);win.loadFile('index.html');win.on('resize',layout);win.on('focus',focusService);for(const event of ['show','hide','minimize','restore'])win.on(event,syncRenderingPriority);win.on('show',state);win.webContents.on('did-finish-load',state);
  win.webContents.once('did-finish-load',()=>{
   select(startupServices[0].id);
+  // Right after a start (often at login, when the network may not be ready), pages can come up half loaded:
+  // reload every open one, once, after 10 seconds. "_startupRefresh": false turns this off.
+  setTimeout(()=>{
+   if(quitting||settings._startupRefresh===false)return;
+   let n=0;
+   for(const [id,e] of views){
+    const wc=e.view.webContents;
+    if(wc.isDestroyed()||wc.isCurrentlyAudible()||(id==='teams'&&(e.callActive||e.sharePickerOpen)))continue;
+    wc.reload();n++;
+   }
+   diag('reloaded '+n+' open tab'+(n===1?'':'s')+' once after start');
+  },10000).unref();
   setTimeout(checkElectronUpdate,60000).unref(); // once Six has settled
   setInterval(checkElectronUpdate,24*60*60*1000).unref();
   setInterval(()=>measureMemory(app.getAppMetrics(),views).then(m=>diag(describeMemory(m))).catch(()=>{}),10*60*1000).unref(); // memory history in the diagnostics log

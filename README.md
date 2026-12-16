@@ -31,6 +31,7 @@ Each service has its own saved login, kept separate from the others.
 - **Capped cache.** Each service's web cache is limited to 256 MB.
 - **Quiet in the tray.** Closing the window keeps Six running in the tray. Six stops refreshing its own screen while hidden.
 - **Hardware video.** Video decoding and encoding run on the graphics chip through VA-API (on Intel, install `intel-media-va-driver`). If video glitches or shows black frames, add `"_hardwareVideo":false` to `~/.config/Six/settings.json` and restart Six.
+- **A fresh look once after start.** Ten seconds after Six starts it reloads every open tab, once, because pages that come up at login can be half loaded before the network is ready. It skips a tab that is playing sound or in a Teams call. `"_startupRefresh":false` in `~/.config/Six/settings.json` turns it off.
 - **Self-healing.** If an always-awake, pinned or open service crashes, Six restarts it, up to 3 times in 10 minutes.
 
 The memory figure on the home screen is Six's real footprint: it uses the kernel's PSS numbers, which count memory shared between processes once. (A system monitor that adds up each process's resident memory shows a much bigger total, around 50% more.) Each open service's card also shows how much its page uses, and the same breakdown is written to `~/.config/Six/diagnostics.log` every 10 minutes, so you can see which service is growing.
@@ -45,6 +46,7 @@ The memory figure on the home screen is Six's real footprint: it uses the kernel
 ## Ads, scrollbars and menus
 
 - **Ad and tracker blocking.** Requests to known ad and tracking servers are blocked using [Peter Lowe's list](https://pgl.yoyo.org/adservers/) (bundled in `adblock-hosts.txt`, about 3,500 hosts). Pages you open are never blocked, only what they load. Switch it off from the tray menu. (YouTube Music is exempt unless its own ad switch is on.) The hosts blocked for each service are written to `~/.config/Six/adblock-blocked.txt`; if a page breaks, find its host there and remove it from `adblock-hosts.txt`.
+- **Links open outside.** A link that leaves a service opens in your default browser, never in a Six window. Sign-in stays inside, because identity providers (Google, Microsoft, Apple, and Facebook's login pages) talk to the page that opened them, and so does the pass through a company's own login during a sign-in. A service's own pages stay in its tab, and so do Teams meeting links. Links that are not web addresses (`javascript:`, `file:`, `mailto:` and the like) are blocked. Connecting a third-party account from inside a chat app can therefore need doing in your browser.
 - **Hidden scrollbars.** Scrollbars are hidden everywhere; scrolling with the wheel, touchpad and keyboard still works.
 - **Right-click menu.** Spelling suggestions, open or copy a link, copy an image, and undo, redo, cut, copy, paste, paste as plain text and select all.
 
@@ -105,7 +107,7 @@ To turn the check off, add `"_electronUpdateCheck":false` to `~/.config/Six/sett
 - Service pages run in sandboxed renderers with context isolation and web security on, and have no Node access.
 - Each service has its own stored session. Six never handles your passwords itself.
 - Camera and microphone requests ask for approval (except on Teams addresses, above). Pages may write to the clipboard, so Copy buttons work, but they cannot read it. WhatsApp may ask to keep its offline data from being cleaned up. Other permissions are denied, and the first refusal for each service and site is noted in `~/.config/Six/diagnostics.log`.
-- Sign-in popups from trusted domains open inside Six, in a sandbox that shares the service's session. Other links open in your system browser.
+- Sign-in windows open inside Six, in a sandbox that shares the service's session; every other link opens in your system browser (see **Links open outside**).
 - Teams adds a small page script for call status, and every service gets one for notifications. They do nothing else.
 
 ## What is where
@@ -115,6 +117,7 @@ To turn the check off, add `"_electronUpdateCheck":false` to `~/.config/Six/sett
 | `main.js` | App window, tray, service views, sleeping and closing, permissions |
 | `policy.js` | The service list and the sleep and close rules |
 | `adblock.js`, `adblock-hosts.txt` | Ad and tracker blocking |
+| `link-policy.js` | Which links stay in Six (sign-in, a service's own pages) and which open in the default browser |
 | `notification-policy.js` | Notification, audio and popup rules, Google sign-in identity |
 | `notification-preload.js`, `notification-sw-preload.js` | Auto-hide for notifications that stay on screen |
 | `teams-call-preload.js`, `screen-sharing.js`, `media-policy.js` | Teams calls and screen sharing, and which pages may use the clipboard and persistent storage |
