@@ -58,6 +58,13 @@ Screen sharing opens a chooser for the screen or window, with an **Include syste
 
 To avoid dropping a call, Six watches only whether a call is active (a yes or no from WebRTC and live media tracks, including muted ones). It does not read, record or send call contents. Teams stays awake during calls and sharing, and for 5 idle minutes after they end.
 
+## Teams with a passkey on your phone
+
+A passkey that lives on your phone signs you in through a "use your phone" screen (a QR code and Bluetooth). Brave and Chrome draw that screen themselves; Electron, which Six is built on, does not on Linux, so that sign-in cannot work inside Six. Two ways round it:
+
+- In Microsoft's sign-in page choose **Sign-in options** and use the Authenticator app (you type a number into the app) or a password, if your organization allows it. This works inside Six.
+- Tick the tray switch **Teams: open in Brave (for passkey sign-in)**. The Teams card then opens Teams as its own window in Brave (or Chrome, or Chromium, in that order of preference; the default browser if none is installed) and uses that browser's own sign-in, where the phone passkey works. Teams is then outside Six, with no shared tab bar and none of its idle pausing, memory controls or notification settings. Ticking it closes Teams inside Six; it refuses while Teams is in a call or sharing.
+
 ## Sign-in, protected media and the diagnostics log
 
 Six runs on [castlabs' Electron build](https://github.com/castlabs/electron-releases) (the `+wvcus` releases), which includes Widevine. No service in Six needs protected playback today, but the build is kept so one that does can work.
@@ -117,6 +124,7 @@ To turn the check off, add `"_electronUpdateCheck":false` to `~/.config/Six/sett
 | `main.js` | App window, tray, service views, sleeping and closing, permissions |
 | `policy.js` | The service list and the sleep and close rules |
 | `adblock.js`, `adblock-hosts.txt` | Ad and tracker blocking |
+| `browser-launch.js` | Opens a site as its own Brave or Chrome app window |
 | `link-policy.js` | Which links stay in Six (sign-in, a service's own pages) and which open in the default browser |
 | `notification-policy.js` | Notification, audio and popup rules, Google sign-in identity |
 | `notification-preload.js`, `notification-sw-preload.js` | Auto-hide for notifications that stay on screen |

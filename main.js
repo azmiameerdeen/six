@@ -4,6 +4,7 @@ const {checkForUpdate}=require('./electron-update');
 const {stageUpdate,pruneOldVersions,readBad}=require('./self-update');
 const {measureMemory,describeMemory,availableMB}=require('./memory');
 const {linkDestination,isAuthURL,isOwnURL}=require('./link-policy');
+const {findAppBrowser,launchAppWindow}=require('./browser-launch');
 const os=require('node:os');
 const {notificationsAllowed,audioMuted,browserUserAgent,authUserAgent,isGoogleAuth,sanitizeAuthHeaders}=require('./notification-policy');
 const {teamsMediaAllowed,clipboardWriteAllowed,persistentStorageAllowed}=require('./media-policy');
@@ -37,7 +38,7 @@ function sampledMemory(){
  return memorySample.total;
 }
 function syncRenderingPriority(){updateRenderingPriority(views,active,win)}
-function state(){if(!win||win.isDestroyed())return;win.webContents.send('state',{active,quiet:!!settings._quiet,muteAll:!!settings._muteAll,services:services.map(s=>({...s,loaded:views.has(s.id),sleeping:!!views.get(s.id)?.sleeping,notifications:notificationsAllowed(settings,s.id),muted:audioMuted(settings,s.id),keepAlive:alwaysAwake.has(s.id)||!!settings[s.id],alwaysAwake:alwaysAwake.has(s.id),memoryMB:memorySample.services[s.id]||0})),memory:sampledMemory()})}
+function state(){if(!win||win.isDestroyed())return;win.webContents.send('state',{active,quiet:!!settings._quiet,muteAll:!!settings._muteAll,services:services.map(s=>({...s,loaded:views.has(s.id),sleeping:!!views.get(s.id)?.sleeping,notifications:notificationsAllowed(settings,s.id),muted:audioMuted(settings,s.id),keepAlive:alwaysAwake.has(s.id)||!!settings[s.id],alwaysAwake:alwaysAwake.has(s.id),memoryMB:memorySample.services[s.id]||0,opensIn:s.id==='teams'&&teamsInBrowser()?(findAppBrowser()?.label||'your browser'):null})),memory:sampledMemory()})}
 function layout(){for(const e of views.values())layoutServiceView(win,e)}
 function release(id){const e=views.get(id);if(!e)return;e.view.webContents.session.flushStorageData();views.delete(id);if(e.attached)win.contentView.removeChildView(e.view);e.view.webContents.close({waitForBeforeUnload:false})}
 // Freeze page timers without destroying its renderer or in-memory state.
@@ -201,6 +202,13 @@ function refreshControls(){
  {label:'Open Six',click:()=>{win.show();win.focus();focusService()}},
  {label:'Pause all notifications',type:'checkbox',checked:!!settings._quiet,click:()=>{settings._quiet=!settings._quiet;save();refreshControls();state()}},
  {label:'Mute all audio',type:'checkbox',checked:!!settings._muteAll,click:()=>{settings._muteAll=!settings._muteAll;save();refreshControls();state()}},
+ {label:'Teams: open in '+(findAppBrowser()?.label||'my browser')+' (for passkey sign-in)',type:'checkbox',checked:teamsInBrowser(),click:async()=>{
+  const e=views.get('teams');
+  if(!teamsInBrowser()&&e&&(e.callActive||e.sharePickerOpen)){await dialog.showMessageBox(win&&!win.isDestroyed()?win:undefined,{type:'info',title:'Teams is busy',message:'Teams is in a call or sharing',detail:'Switch this after the call.',buttons:['OK']});refreshControls();return}
+  settings._teamsInBrave=!teamsInBrowser();save();diag('Teams '+(teamsInBrowser()?'opens in the browser':'opens inside Six'));
+  if(teamsInBrowser()&&views.has('teams')){if(active==='teams'){hideActive();active=null}release('teams')}
+  refreshControls();state();
+ }},
  {label:'Block ads and trackers',type:'checkbox',checked:settings._adblock!==false,click:()=>{settings._adblock=settings._adblock===false;save();for(const s of services)if(views.has(s.id)||sessions.has(session.fromPartition(partitionFor(s.id))))applyAdblock(session.fromPartition(partitionFor(s.id)),adblockEnabled(s.id),url=>noteBlocked(s.id,url));refreshControls()}},
  ...electronMenuItems(),
  {type:'separator'},{label:'Quit Six',click:()=>{quitting=true;app.quit()}}]));
@@ -324,7 +332,10 @@ function make(s){
 mountServiceView(win,e);Promise.resolve().then(()=>{if(!wc.isDestroyed())return wc.loadURL(s.url)}).catch(()=>{});return e;
 }
 function hideActive(){const e=views.get(active);if(e){e.lastActive=Date.now();hideServiceView(e);syncRenderingPriority()}}
-function select(id){const s=services.find(s=>s.id===id);if(!s)return;if(active===id&&views.get(id)?.visible){const e=views.get(id);e.lastActive=Date.now();setSleeping(id,false).then(focusService);return}hideActive();active=id;const e=views.get(id)||make(s);e.lastActive=Date.now();showServiceView(win,e);syncRenderingPriority();setSleeping(id,false).then(()=>{if(active===id&&!e.view.webContents.isDestroyed())e.view.webContents.focus()});state()}
+// Teams can be opened as its own Brave/Chrome window (tray switch): its sign-in with a passkey on a phone needs the
+// "use your phone" screen that only a full browser draws. Falls back to the default browser if none is installed.
+const teamsInBrowser=()=>settings._teamsInBrave===true;
+function select(id){const s=services.find(s=>s.id===id);if(!s)return;if(id==='teams'&&teamsInBrowser()){if(!launchAppWindow(s.url))external(s.url);return}if(active===id&&views.get(id)?.visible){const e=views.get(id);e.lastActive=Date.now();setSleeping(id,false).then(focusService);return}hideActive();active=id;const e=views.get(id)||make(s);e.lastActive=Date.now();showServiceView(win,e);syncRenderingPriority();setSleeping(id,false).then(()=>{if(active===id&&!e.view.webContents.isDestroyed())e.view.webContents.focus()});state()}
 app.on('second-instance',()=>{win?.show();win?.focus()});
 app.whenReady().then(()=>{
  try{settings=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'settings.json'),'utf8'))}catch{}
