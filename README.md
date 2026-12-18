@@ -62,6 +62,7 @@ To avoid dropping a call, Six watches only whether a call is active (a yes or no
 
 A passkey that lives on your phone signs you in through a "use your phone" screen (a QR code and Bluetooth). Brave and Chrome draw that screen themselves; Electron, which Six is built on, does not on Linux, so that sign-in cannot work inside Six. Two ways round it:
 
+- Inside Six, Microsoft's sign-in pages (`login.microsoftonline.com` and its siblings) are told this browser has no passkey support, so they offer the Authenticator app or a password instead of waiting forever for a "security window" that never opens. Only those pages are changed. `"_teamsHidePasskeys":false` in `~/.config/Six/settings.json` turns this off. If your organization allows only passkeys, there is then nothing to offer inside Six; use the switch below.
 - In Microsoft's sign-in page choose **Sign-in options** and use the Authenticator app (you type a number into the app) or a password, if your organization allows it. This works inside Six.
 - Tick the tray switch **Teams: open in Brave (for passkey sign-in)**. The Teams card then opens Teams as its own window in Brave (or Chrome, or Chromium, in that order of preference; the default browser if none is installed) and uses that browser's own sign-in, where the phone passkey works. Teams is then outside Six, with no shared tab bar and none of its idle pausing, memory controls or notification settings. Ticking it closes Teams inside Six; it refuses while Teams is in a call or sharing.
 
@@ -124,6 +125,7 @@ To turn the check off, add `"_electronUpdateCheck":false` to `~/.config/Six/sett
 | `main.js` | App window, tray, service views, sleeping and closing, permissions |
 | `policy.js` | The service list and the sleep and close rules |
 | `adblock.js`, `adblock-hosts.txt` | Ad and tracker blocking |
+| `no-passkeys-preload.js` | Hides passkey support from Microsoft's sign-in pages inside Six |
 | `browser-launch.js` | Opens a site as its own Brave or Chrome app window |
 | `link-policy.js` | Which links stay in Six (sign-in, a service's own pages) and which open in the default browser |
 | `notification-policy.js` | Notification, audio and popup rules, Google sign-in identity |

@@ -271,6 +271,7 @@ function make(s){
   // Make persistent ("stay until clicked") notifications auto-hide; once per session, never fatal.
   try{
    ses.registerPreloadScript({type:'frame',filePath:path.join(__dirname,'notification-preload.js')});
+   if(s.id==='teams'&&settings._teamsHidePasskeys!==false)ses.registerPreloadScript({type:'frame',filePath:path.join(__dirname,'no-passkeys-preload.js')}); // see no-passkeys-preload.js
    ses.registerPreloadScript({type:'service-worker',filePath:path.join(__dirname,'notification-sw-preload.js')});
   }catch(err){console.warn('Six: notification auto-hide unavailable',err.message)}
  }
